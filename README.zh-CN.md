@@ -8,11 +8,9 @@
 
 Clippy 是开源的 macOS 剪贴板管理工具。按下 **⌘⇧V**，在输入框附近找回之前复制的文字、图片或链接，再继续手头的工作。
 
-[下载](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases) · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
+**[↓ 下载 Mac 测试版](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
-**[↓ 下载 Apple Silicon 安装包](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)**
-
-Apple Silicon · 未公证测试版 · 无需开发工具
+适用于 M 系列 Mac（Apple Silicon）｜尚未通过 Apple 公证
 
 ![使用合成记录录制的 Clippy 演示](screenshots/release-demo.gif)
 
@@ -26,7 +24,7 @@ Apple Silicon · 未公证测试版 · 无需开发工具
 - **保留常用内容**：固定记录，或保存为有名称和分组的常用片段。
 - **不只文字**：支持图片、链接、富文本与文件引用，以及本机图片 OCR。
 - **本地历史**：支持忽略应用、暂停记录和清理最近历史。
-- **系统材质**：macOS 26+ 使用原生 Liquid Glass，更早系统使用回退材质。
+- **融入 macOS**：通透的玻璃界面，支持浅色与深色外观。
 
 ## 安装
 
@@ -36,7 +34,7 @@ Apple Silicon · 未公证测试版 · 无需开发工具
 
 **测试版签名状态**：使用 ad-hoc 签名，尚未完成 Developer ID 签名或 Apple 公证。首次打开可能被系统拦截；确认来源可信后，按照[安装说明](docs/INSTALL.md)单独放行，不需要全局关闭 Gatekeeper。
 
-**兼容性**：仅提供 Apple Silicon 版本，目前在本机 macOS 27.0.1 验证。代码声明的最低部署版本是 macOS 13，但旧系统兼容性尚未验证；暂不提供 Intel 安装包。测试版应用界面以中文为主，中英文 README 对应同一款应用。
+**兼容性**：适用于 M 系列 Mac（Apple Silicon），暂不支持 Intel Mac。原生 Liquid Glass 效果需要 macOS 26 或更新版本。目前在本机 macOS 27.0.1 验证，旧系统兼容性仍在测试中。测试版应用界面以中文为主，中英文 README 对应同一款应用。
 
 ## 开始使用
 

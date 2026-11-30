@@ -8,11 +8,9 @@ Your clipboard history, right beside your input.
 
 Clippy is an open-source clipboard manager for macOS. Press **⌘⇧V** to find previous text, images and links near your current input, then continue your work.
 
-[Download](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases) · [Installation](docs/INSTALL.md) · [Report a problem](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
+**[↓ Download Mac Beta](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [Installation](docs/INSTALL.md) · [Report a problem](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
-**[↓ Download for Apple Silicon](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)**
-
-Apple Silicon · Unnotarized beta · No developer tools required
+For M-series Macs (Apple Silicon) · Not notarized by Apple
 
 ![Clippy demo using synthetic clipboard records](screenshots/release-demo.gif)
 
@@ -26,7 +24,7 @@ Synthetic records and a simulated input target, rendered with the production UI.
 - **Keep useful content:** pin records or save named snippets with optional groups.
 - **Beyond plain text:** images, links, rich text and file references; local image OCR.
 - **Local history:** on-device storage, ignored applications, recording pause and recent-history cleanup.
-- **System material:** native Liquid Glass on macOS 26+, with a fallback material on earlier systems.
+- **Fits your Mac:** a translucent glass interface with light and dark appearances.
 
 ## Install
 
@@ -36,7 +34,7 @@ Synthetic records and a simulated input target, rendered with the production UI.
 
 **Beta signing status:** ad-hoc signed, without Developer ID signing or Apple notarization. macOS may block the first launch. If you trust the download, follow [the installation instructions](docs/INSTALL.md); do not disable Gatekeeper globally.
 
-**Compatibility:** Apple Silicon only. Tested locally on macOS 27.0.1. The declared deployment target is macOS 13, but earlier-system compatibility has not been verified. Intel builds are not provided. The beta app interface is primarily Chinese; both README languages describe the same app.
+**Compatibility:** for M-series Macs (Apple Silicon); Intel Macs are not currently supported. Native Liquid Glass requires macOS 26 or later. Tested locally on macOS 27.0.1; compatibility with earlier macOS versions is still being tested. The beta app interface is primarily Chinese; both README languages describe the same app.
 
 ## Get started
 
