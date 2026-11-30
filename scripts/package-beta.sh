@@ -4,6 +4,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${1:-$ROOT/.clippy-build/Clippy.app}"
 OUT="$ROOT/dist"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")
+TAG="${CLIPPY_RELEASE_TAG:?Set CLIPPY_RELEASE_TAG to the verified source tag}"
+if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+  echo "Commit all source changes before packaging a release." >&2; exit 1
+fi
 ARCH=$(lipo -archs "$APP/Contents/MacOS/Clippy")
 if [ "$ARCH" != arm64 ]; then echo "This beta packaging script expects an arm64 app." >&2; exit 1; fi
 WORK=$(mktemp -d)
@@ -30,5 +34,6 @@ cp "$ROOT/docs/release/BETA-INSTALL.txt" "$WORK/image/READ-ME-FIRST.txt"
 DMG="$OUT/Clippy-$VERSION-arm64-beta.dmg"
 hdiutil create -volname "Clippy $VERSION Beta" -srcfolder "$WORK/image" -ov -format UDZO "$DMG"
 hdiutil verify "$DMG"
-(cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > SHA256SUMS.txt)
+python3 "$ROOT/scripts/release_manifest.py" "$ROOT" "$APP" "$DMG" "$TAG" "$OUT/verification.json" "$OUT/release-manifest.json"
+(cd "$OUT" && shasum -a 256 "$(basename "$DMG")" release-manifest.json verification.json > SHA256SUMS.txt)
 echo "Prepared UNNOTARIZED beta: $DMG"
