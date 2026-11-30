@@ -4,13 +4,19 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Keep what you copy. Find it when you need it.
+Your clipboard history, right beside your input.
 
 Clippy is an open-source clipboard manager for macOS. Press **⌘⇧V** to find previous text, images and links near your current input, then continue your work.
 
 [Download](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases) · [Installation](docs/INSTALL.md) · [Report a problem](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
+**[↓ Download for Apple Silicon](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)**
+
+Apple Silicon · Unnotarized beta · No developer tools required
+
 ![Clippy demo using synthetic clipboard records](screenshots/release-demo.gif)
+
+Synthetic records and a simulated input target, rendered with the production UI.
 
 ## Features
 

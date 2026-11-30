@@ -4,13 +4,19 @@
 
 [English](README.md) · 简体中文
 
-保存复制过的内容，让下一次粘贴更顺手。
+在输入框旁，找回你刚才复制的内容。
 
 Clippy 是开源的 macOS 剪贴板管理工具。按下 **⌘⇧V**，在输入框附近找回之前复制的文字、图片或链接，再继续手头的工作。
 
 [下载](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases) · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
+**[↓ 下载 Apple Silicon 安装包](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)**
+
+Apple Silicon · 未公证测试版 · 无需开发工具
+
 ![使用合成记录录制的 Clippy 演示](screenshots/release-demo.gif)
+
+使用正式 UI 渲染，演示数据及粘贴目标均为模拟，不包含私人剪贴板内容。
 
 ## 功能
 
