@@ -26,6 +26,7 @@ func main() {
 	dataDir := flag.String("data", "./data", "Data directory")
 	staticDir := flag.String("static", "./ui-prototype", "Static files directory")
 	imagesDir := flag.String("images", "./data/images", "Images directory")
+	nativeCapture := flag.Bool("native-capture", false, "Use native frontend clipboard capture")
 	flag.Parse()
 
 	_ = os.MkdirAll(*dataDir, 0755)
@@ -68,15 +69,17 @@ func main() {
 		log.Fatalf("Failed to open database: %v", err)
 	}
 
+	server := api.New(store, *staticDir, *imagesDir, absDataDir, apiToken)
+
 	// Startup cleanup using configured retention
 	store.CleanupExpired()
 	store.CleanupOrphanImages(*imagesDir)
 	store.EnforceImageLimit(*imagesDir, 200*1024*1024) // 200MB limit
 
-	monitor := clipboard.New(store, *imagesDir)
-	go monitor.Start()
-
-	server := api.New(store, *staticDir, *imagesDir, absDataDir, apiToken)
+	if !*nativeCapture {
+		monitor := clipboard.New(store, *imagesDir)
+		go monitor.Start()
+	}
 
 	go func() {
 		if err := server.ListenAndServe("127.0.0.1:" + *port); err != nil {

@@ -351,7 +351,31 @@
     opacity: 1;
     transform: translateX(-50%) translateY(-4px);
   }
+
+  .filters {display:flex;gap:6px;margin-top:9px;}
+  .filters select {font:inherit;padding:5px 8px;border:1px solid var(--border);border-radius:7px;background:rgba(255,255,255,.55);color:var(--text);}
+  .filters select {min-width:0;max-width:52%;font-size:11px;}
+  mark {background:rgba(255,196,44,.35);color:inherit;border-radius:2px;}
+  dialog {margin:auto;padding:14px;border:1px solid var(--border);border-radius:12px;background:rgba(245,250,255,.98);color:var(--text);width:calc(100vw - 32px);max-width:480px;max-height:calc(100vh - 32px);box-shadow:0 12px 50px #0003;font:12px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;overflow:hidden;}
+  dialog[open] {display:flex;flex-direction:column;gap:12px;}
+  dialog::backdrop {background:#18253833;backdrop-filter:blur(5px);}
+  .dialog-header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;}
+  dialog h3 {font-size:13px;font-weight:600;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  #preview-content {min-height:0;overflow:auto;user-select:text;}
+  dialog pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0;user-select:text;}
+  dialog img {display:block;max-width:100%;max-height:65vh;object-fit:contain;}
+  dialog button {font:inherit;font-size:12px;cursor:pointer;padding:5px 12px;border:1px solid rgba(100,116,139,.18);border-radius:7px;background:rgba(255,255,255,.8);color:var(--text);}
+  dialog .dialog-close {padding:2px 7px;font-size:16px;line-height:20px;border:0;background:transparent;color:var(--text2);}
+  #snippet-dialog {max-width:320px;}
+  #snippet-dialog form {display:flex;flex-direction:column;gap:10px;}
+  #snippet-dialog label {display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text2);}
+  dialog input {width:100%;min-width:0;font:12px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:6px 9px;color:var(--text);border:1px solid rgba(100,116,139,.22);border-radius:7px;background:rgba(255,255,255,.75);outline:none;}
+  dialog input:focus {border-color:var(--accent);box-shadow:0 0 0 2px #007aff18;}
+  .dialog-actions {display:flex;justify-content:flex-end;gap:8px;margin-top:2px;}
+  dialog button.primary {background:var(--accent);border-color:var(--accent);color:white;}
+  .clip-actions:focus-within,.clip-item.selected .clip-actions {opacity:1;}
 </style>
+<link rel="stylesheet" href="liquid-glass.css">
 </head>
 <body>
 <div class="app">
@@ -360,23 +384,40 @@
       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/></svg>
       <input id="search" type="text" placeholder="搜索剪切板…">
     </div>
+    <div class="filters">
+      <select id="filter-type" aria-label="按类型筛选" onchange="setFilters()">
+        <option value="all">全部类型</option><option value="text">文字</option><option value="image">图片</option><option value="url">链接</option><option value="file">文件</option><option value="pinned">收藏</option><option value="snippets">常用片段</option>
+      </select>
+      <select id="filter-source" aria-label="按来源筛选" onchange="setFilters()"><option value="">所有来源</option></select>
+    </div>
   </div>
   <div class="list" id="list"></div>
   <div class="toast" id="toast"></div>
   <div class="footer">
-    <span><kbd>↵</kbd> 粘贴 · <kbd>⇧↵</kbd> 纯文本 · <kbd>⌘1-9</kbd> 快选</span>
+    <span><kbd>↵</kbd> 粘贴 · <kbd>空格</kbd> 预览 · <kbd>⌥⌫</kbd> 删除 · <kbd>⌘Z</kbd> 撤销</span>
     <span style="display:flex;align-items:center;gap:8px;">
-      <span><span class="status-dot"></span>已连接</span>
+      <span id="recording-status" role="status">正在连接…</span>
       <button onclick="toggleSettings()" style="background:none;border:none;cursor:pointer;color:var(--text2);font-size:14px;padding:2px;" title="设置 (⌘,)">⚙</button>
     </span>
   </div>
 </div>
 
+<dialog id="preview-dialog" aria-label="内容预览"><div class="dialog-header"><h3 id="preview-title">预览</h3><button class="dialog-close" aria-label="关闭预览" title="关闭（Esc）" onclick="document.getElementById('preview-dialog').close()">×</button></div><div id="preview-content"></div></dialog>
+<dialog id="snippet-dialog" aria-label="保存常用片段"><div class="dialog-header"><h3>保存常用片段</h3><button class="dialog-close" aria-label="关闭片段窗口" onclick="document.getElementById('snippet-dialog').close()">×</button></div><form onsubmit="event.preventDefault();saveSnippet()"><label>名称<input id="snippet-title" aria-label="片段名称" placeholder="例如：常用回复" required maxlength="120"></label><label>分组（可选）<input id="snippet-group" aria-label="分组" placeholder="例如：工作" maxlength="80"></label><div class="dialog-actions"><button type="button" onclick="document.getElementById('snippet-dialog').close()">取消</button><button class="primary" type="submit">保存</button></div></form></dialog>
 <script>
 const API = 'http://127.0.0.1:5100';
 let clips = [];
+let filterType = 'all';
+let filterSource = '';
+let deletedClips = [];
+let applications = [];
+let snippetID = null;
 let selectedIdx = -1;
 let imageObjectUrls = new Map();
+let imageStates = new Map();
+let imageRequests = new Map();
+let renderedListKey = null;
+let previewID = null;
 
 // Auth token injected by Swift (window.__CLIPPY_TOKEN__)
 function authHeaders(extra = {}) {
@@ -436,32 +477,140 @@ function timeAgo(createdAt) {
 }
 
 function escapeHtml(t) {
-  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(t ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function highlightText(text, query) {
+  text = String(text ?? '');
+  if (!query) return escapeHtml(text);
+  const lower = text.toLowerCase(), needle = query.toLowerCase();
+  let result = '', start = 0, at;
+  while ((at = lower.indexOf(needle, start)) !== -1) {
+    result += escapeHtml(text.slice(start, at)) + '<mark>' + escapeHtml(text.slice(at, at + needle.length)) + '</mark>';
+    start = at + needle.length;
+  }
+  return result + escapeHtml(text.slice(start));
+}
+function matchSummary(text, query) {
+  text = String(text ?? '');
+  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  const start = Math.max(0, at - 55);
+  return (start ? '…' : '') + text.slice(start, start + 220) + (text.length > start + 220 ? '…' : '');
+}
+function setFilters() {
+  filterType = document.getElementById('filter-type').value;
+  filterSource = document.getElementById('filter-source').value;
+  selectedIdx = 0;
+  fetchClips();
+}
+async function loadSources() {
+  try {
+    const res = await authFetch(`${API}/api/clips/sources`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const select = document.getElementById('filter-source');
+    select.innerHTML = '<option value="">所有来源</option>' + (data.sources || []).map(app => `<option value="${escapeHtml(app.bundle_id)}">${escapeHtml(app.name || app.bundle_id)}</option>`).join('');
+    select.value = filterSource;
+  } catch (_) {}
+}
+function showPreview(id) {
+  const clip = clips.find(c => c.id == id);
+  if (!clip) return;
+  previewID = clip.id;
+  document.getElementById('preview-title').textContent = clip.title || clip.source_app_name || '内容预览';
+  document.getElementById('preview-content').innerHTML = clip.content_type === 'image'
+    ? imageMarkup(clip)
+    : `<pre>${escapeHtml(clip.content_type === 'file' ? (clip.file_paths || []).join('\n') : clip.content)}</pre>`;
+  document.getElementById('preview-dialog').showModal();
+}
+function openSnippet(id) {
+  const clip = clips.find(c => c.id == id);
+  if (!clip) return;
+  snippetID = id;
+  document.getElementById('snippet-title').value = clip.title || '';
+  document.getElementById('snippet-group').value = clip.group_name || '';
+  document.getElementById('snippet-dialog').showModal();
+  document.getElementById('snippet-title').focus();
+}
+async function saveSnippet() {
+  const title = document.getElementById('snippet-title').value.trim();
+  if (!title) return;
+  try {
+    const res = await authFetch(`${API}/api/clips/${snippetID}/snippet`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title,group_name:document.getElementById('snippet-group').value.trim()})});
+    if (!res.ok) throw new Error(errorMessage(res.status));
+    document.getElementById('snippet-dialog').close();
+    showToast('已保存常用片段'); fetchClips();
+  } catch(e) { showToast(e.message || '保存失败'); }
 }
 
 function imageSrc(c) {
   return imageObjectUrls.get(c.id) || '';
 }
 
+function imageMarkup(c) {
+  const src = imageSrc(c);
+  if (src) return `<img class="clip-image" src="${src}" alt="剪切板图片" onerror="imageDisplayFailed(${c.id})">`;
+  const state = imageStates.get(c.id);
+  const message = state?.status === 'missing' ? '原图片文件已不存在' : state?.status === 'error' ? '图片加载失败' : '正在加载图片…';
+  return `<div class="image-status"><span>${message}</span>${state && state.status !== 'loading' ? `<button type="button" onclick="event.stopPropagation();retryClipImage(${c.id})">重试</button>` : ''}</div>`;
+}
+function updateClipImage(id) {
+  const clip = clips.find(c => c.id === id);
+  if (!clip) return;
+  document.querySelectorAll(`[data-image-id="${id}"]`).forEach(slot => { slot.innerHTML = imageMarkup(clip); });
+  const preview = document.getElementById('preview-dialog');
+  if (preview?.open && previewID === id) document.getElementById('preview-content').innerHTML = imageMarkup(clip);
+}
+function imageDisplayFailed(id) {
+  const src = imageObjectUrls.get(id);
+  if (src) URL.revokeObjectURL(src);
+  imageObjectUrls.delete(id);
+  imageStates.set(id, {status:'error'});
+  updateClipImage(id);
+}
+function retryClipImage(id) {
+  imageStates.delete(id);
+  updateClipImage(id);
+  loadClipImages();
+}
 async function loadClipImages() {
-  const imageClips = clips.filter(c => c.content_type === 'image' && c.image_path && !imageObjectUrls.has(c.id));
-  await Promise.all(imageClips.map(async (c) => {
-    const filename = c.image_path.split('/').pop();
-    try {
-      const res = await authFetch(`${API}/images/${filename}`);
-      if (!res.ok) return;
-      const blob = await res.blob();
-      imageObjectUrls.set(c.id, URL.createObjectURL(blob));
-    } catch (e) {}
+  const candidates = clips.filter(c => c.content_type === 'image' && !imageObjectUrls.has(c.id) && !imageStates.has(c.id));
+  await Promise.all(candidates.map(c => {
+    if (imageRequests.has(c.id)) return imageRequests.get(c.id);
+    imageStates.set(c.id, {status:'loading'});
+    const request = (async () => {
+      try {
+        if (!c.image_path) { imageStates.set(c.id, {status:'missing'}); return; }
+        const filename = encodeURIComponent(c.image_path.split('/').pop());
+        const res = await authFetch(`${API}/images/${filename}`);
+        if (!res.ok) { imageStates.set(c.id, {status:res.status === 404 ? 'missing' : 'error'}); return; }
+        const blob = await res.blob();
+        if (!blob.size) throw new Error('Empty image');
+        imageObjectUrls.set(c.id, URL.createObjectURL(blob));
+        imageStates.set(c.id, {status:'ready'});
+      } catch (_) {
+        imageStates.set(c.id, {status:'error'});
+      } finally {
+        imageRequests.delete(c.id);
+        updateClipImage(c.id);
+      }
+    })();
+    imageRequests.set(c.id, request);
+    return request;
   }));
-  if (imageClips.length && !settingsVisible) render();
 }
 
 function render() {
   if (settingsVisible) return;
+  list.classList.remove('settings');
+  const scrollTop = list.scrollTop;
 
   const q = searchInput.value.toLowerCase();
-  const filtered = clips.filter(c => !q || c.content.toLowerCase().includes(q));
+  const filtered = clips.filter(c => !q || [c.content, c.title, c.group_name, ...(c.file_paths || [])].some(value => String(value || '').toLowerCase().includes(q)));
+
+  const renderKey = JSON.stringify([filtered, q, filterType, filterSource]);
+  if (renderedListKey === renderKey) { updateSelectedItem(); return; }
+  renderedListKey = renderKey;
 
   if (!filtered.length) {
     selectedIdx = -1;
@@ -473,21 +622,26 @@ function render() {
   selectedIdx = Math.min(selectedIdx, filtered.length - 1);
 
   list.innerHTML = filtered.map((c, i) => {
-    const type = c.content_type || detectType(c.content);
+    const type = c.content_type === 'link' ? 'url' : c.content_type || detectType(c.content || '');
     const shortcutBadge = i < 9 ? `<span style="position:absolute;top:6px;left:6px;font-size:9px;color:var(--text2);opacity:0.6;">⌘${i+1}</span>` : '';
     return `
       <div class="clip-item" data-idx="${i}" data-id="${c.id}" onclick="pasteClip(${c.id})">
         ${shortcutBadge}
         <div class="clip-icon ${type}">${icons[type] || icons.text}</div>
         <div class="clip-body">
-          ${c.content_type === 'image' && c.image_path ? (imageSrc(c) ? `<img class="clip-image" src="${imageSrc(c)}" alt="截图" />` : `<div class="clip-text">图片缩略图加载中</div>`) : type === 'code' ? `<pre class="clip-code"><code>${escapeHtml(c.content)}</code></pre>` : `<div class="clip-text">${escapeHtml(c.content)}</div>`}
+          ${c.content_type === 'image' ? `<div class="image-slot" data-image-id="${c.id}">${imageMarkup(c)}</div>` : type === 'code' ? `<pre class="clip-code"><code>${highlightText(q ? matchSummary(c.content, q) : c.content, q)}</code></pre>` : `<div class="clip-text">${highlightText(matchSummary(c.content_type === 'file' ? (c.file_paths || []).join(' · ') : c.content, q), q)}</div>`}
+          ${c.title ? `<div class="clip-text">${highlightText(c.title, q)}</div>` : ''}
           <div class="clip-meta">
+            ${c.source_app_name || c.source_app ? `<span>${escapeHtml(c.source_app_name || c.source_app)}</span><span>·</span>` : ''}
+            ${c.is_snippet ? `<span>${escapeHtml(c.group_name || '常用片段')}</span><span>·</span>` : ''}
             <span>${timeAgo(c.created_at)}</span>
             <span>·</span>
-            <span>${c.content_type === 'image' ? '图片' : c.content.length + '字'}</span>
+            <span>${c.content_type === 'image' ? '图片' : (c.content || '').length + '字'}</span>
           </div>
         </div>
-        <div class="clip-actions">
+        <div class="clip-actions" role="toolbar" aria-label="记录操作">
+          <button onclick="event.stopPropagation();showPreview(${c.id})" title="预览（空格）">◉</button>
+          <button onclick="event.stopPropagation();openSnippet(${c.id})" title="命名并保存常用片段">＋</button>
           <button onclick="event.stopPropagation();copyClip(${c.id})" title="复制">${icons.copy}</button>
           <button onclick="event.stopPropagation();togglePin(${c.id},${c.pinned})" title="${c.pinned?'取消固定':'固定'}">${c.pinned ? icons.pin : icons.pinOutline}</button>
           <button class="danger" onclick="event.stopPropagation();deleteClip(${c.id})" title="删除">${icons.trash}</button>
@@ -495,31 +649,48 @@ function render() {
         ${c.pinned ? `<svg class="pin-badge" viewBox="0 0 24 24" fill="#007aff"><path d="M16 2l-4 4-6-2-4 4 6 6-5 7h2l4.5-5 6 6-1-6 6-4-2-6-4 4z"/></svg>` : ''}
       </div>`;
   }).join('');
+  list.scrollTop = scrollTop;
 
   loadClipImages();
   updateSelectedItem();
 }
 
 // ── API ──
+let clipRequestID = 0;
+let pendingClipQuery = null;
+function clipQueryKey() {
+  return `q=${encodeURIComponent(searchInput.value)}&type=${['all','pinned','snippets'].includes(filterType) ? '' : filterType}&source=${encodeURIComponent(filterSource)}${filterType === 'pinned' ? '&pinned=1' : ''}${filterType === 'snippets' ? '&snippets=1' : ''}`;
+}
 async function fetchClips() {
   if (settingsVisible) return;
+  const query = clipQueryKey();
+  if (pendingClipQuery === query) return;
+  pendingClipQuery = query;
+  const requestID = ++clipRequestID;
+  const isCurrent = () => requestID === clipRequestID && query === clipQueryKey() && !settingsVisible;
 
   try {
-    const res = await authFetch(`${API}/api/clips`);
+    const res = await authFetch(`${API}/api/clips?${query}`);
+    if (!isCurrent()) return;
     if (!res.ok) {
       if (settingsVisible) return;
+      renderedListKey = null;
       list.innerHTML = `<div class="empty">${icons.clipboard}<span>${errorMessage(res.status)}</span></div>`;
       return;
     }
     const data = await res.json();
+    if (!isCurrent()) return;
     clips = (data.clips || []).sort((a, b) => {
       if (a.pinned !== b.pinned) return b.pinned - a.pinned;
       return new Date(b.created_at) - new Date(a.created_at);
     });
     render();
   } catch (e) {
-    if (settingsVisible) return;
+    if (!isCurrent()) return;
+    renderedListKey = null;
     list.innerHTML = `<div class="empty">${icons.clipboard}<span>后端不可达：请确认 Clippy 已启动</span></div>`;
+  } finally {
+    if (requestID === clipRequestID) pendingClipQuery = null;
   }
 }
 
@@ -537,8 +708,9 @@ async function pasteClip(id) {
     } else {
       // Text: tell Swift to paste into active app
       window.webkit?.messageHandlers?.ClippyBridge?.postMessage({
-        action: 'pasteText',
-        text: clip.content
+        action: 'pasteItem',
+        content: clip.content, html_content: clip.html_content, rtf_data: clip.rtf_data,
+        file_paths: clip.file_paths || [], content_type: clip.content_type
       });
     }
     setTimeout(fetchClips, 300);
@@ -556,43 +728,55 @@ async function pasteClip(id) {
 
 async function copyClip(id) {
   try {
-    const res = await authFetch(`${API}/api/clips/${id}/copy`, { method: 'POST' });
+    const res = await authFetch(`${API}/api/clips/${id}/copy`, { method:'POST' });
     if (!res.ok) throw new Error(errorMessage(res.status));
     const clip = await res.json();
-    if (clip.content_type === 'image' && clip.image_abs_path) {
-      window.webkit?.messageHandlers?.ClippyBridge?.postMessage({
-        action: 'copyImage',
-        path: clip.image_abs_path
-      });
+    const bridge = window.webkit?.messageHandlers?.ClippyBridge;
+    if (bridge) {
+      bridge.postMessage(clip.content_type === 'image'
+        ? {action:'copyImage',path:clip.image_abs_path,copyOnly:true}
+        : {...clip,action:'copyItem'});
     } else {
       await navigator.clipboard.writeText(clip.content);
-      showToast('已复制，需手动 ⌘V');
+      showToast('已复制');
     }
-  } catch (e) {
-    const clip = clips.find(c => c.id == id);
-    if (clip && clip.content_type !== 'image') {
-      await navigator.clipboard.writeText(clip.content);
-      showToast('已复制，需手动 ⌘V');
-    } else {
-      showToast(e.message || '复制失败');
-    }
-  }
+  } catch (e) { showToast(e.message || '复制失败'); }
 }
 
 async function togglePin(id, pinned) {
-  await authFetch(`${API}/api/clips/${id}/pin`, { method: 'PUT' });
-  fetchClips();
+  try {
+    const res = await authFetch(`${API}/api/clips/${id}/pin`, {method:'PUT'});
+    if (!res.ok) throw new Error(errorMessage(res.status));
+    showToast(pinned ? '已取消固定' : '已固定');
+    fetchClips();
+  } catch(e) { showToast(e.message || '固定失败'); }
 }
 
 async function deleteClip(id) {
-  await authFetch(`${API}/api/clips/${id}`, { method: 'DELETE' });
-  fetchClips();
+  try {
+    const res = await authFetch(`${API}/api/clips/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error(errorMessage(res.status));
+    deletedClips.push(id);
+    showToast('已删除 · ⌘Z 撤销'); fetchClips();
+  } catch(e) { showToast(e.message || '删除失败'); }
+}
+async function undoDelete() {
+  const id = deletedClips.pop();
+  if (id == null) return;
+  try {
+    const res = await authFetch(`${API}/api/clips/${id}/restore`, {method:'POST'});
+    if (!res.ok) throw new Error(errorMessage(res.status));
+    showToast('已恢复'); fetchClips();
+  } catch(e) { showToast(e.message || '无法恢复'); }
 }
 
 // ── Keyboard ──
+let searchTimer;
 searchInput.addEventListener('input', () => {
   selectedIdx = 0;
   render();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(fetchClips, 150);
 });
 
 // Plain text paste helper
@@ -610,16 +794,21 @@ function visibleClipItems() {
   return Array.from(document.querySelectorAll('.clip-item'));
 }
 
-function updateSelectedItem() {
+function updateSelectedItem(reveal = false) {
   const items = visibleClipItems();
   items.forEach(el => el.classList.remove('selected'));
   if (selectedIdx >= 0 && selectedIdx < items.length) {
     items[selectedIdx].classList.add('selected');
-    items[selectedIdx].scrollIntoView({ block: 'nearest' });
+    if (reveal) items[selectedIdx].scrollIntoView({ block: 'nearest' });
   }
 }
 
+function activeDialog() {
+  return ['preview-dialog','snippet-dialog'].map(id => document.getElementById(id)).find(dialog => dialog?.open);
+}
+
 function clippyKeyboardMove(delta) {
+  if (activeDialog()) return false;
   if (settingsVisible) return false;
   const items = visibleClipItems();
   if (!items.length) return false;
@@ -629,11 +818,12 @@ function clippyKeyboardMove(delta) {
   } else {
     selectedIdx = Math.min(Math.max(selectedIdx + delta, 0), items.length - 1);
   }
-  updateSelectedItem();
+  updateSelectedItem(true);
   return true;
 }
 
 function clippyKeyboardPasteSelected(plainText = false) {
+  if (activeDialog()) return false;
   if (settingsVisible) return false;
   const items = visibleClipItems();
   if (!items.length) return false;
@@ -650,6 +840,8 @@ function clippyKeyboardPasteSelected(plainText = false) {
 }
 
 function clippyKeyboardClose() {
+  const dialog = activeDialog();
+  if (dialog) { dialog.close(); return true; }
   if (settingsVisible) {
     toggleSettings();
   } else {
@@ -680,6 +872,14 @@ function logKeyboardEvent(key, count = visibleClipItems().length) {
 }
 
 document.addEventListener('keydown', (e) => {
+  // Leave composition events to the input method, including Escape/Enter.
+  if (e.isComposing) return;
+
+  const editing = e.target?.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName);
+  if (document.getElementById?.('preview-dialog')?.open || document.getElementById?.('snippet-dialog')?.open) return;
+  if (e.metaKey && e.key.toLowerCase() === 'z' && !e.shiftKey && !editing && !settingsVisible) {
+    e.preventDefault(); undoDelete(); return;
+  }
   // Esc always closes (settings or panel)
   if (e.key === 'Escape') {
     e.preventDefault();
@@ -724,7 +924,11 @@ document.addEventListener('keydown', (e) => {
     logKeyboardEvent('Enter', items.length);
     clippyKeyboardPasteSelected(e.shiftKey);
     return;
-  } else if (e.key === 'Backspace' && selectedIdx >= 0 && !e.metaKey) {
+  } else if (e.key === ' ' && selectedIdx >= 0 && !editing) {
+    e.preventDefault(); showPreview(items[selectedIdx].dataset.id); return;
+  } else if (e.key === 'Backspace' && e.altKey && selectedIdx >= 0 && !e.metaKey &&
+             !e.target?.isContentEditable &&
+             !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) {
     e.preventDefault();
     deleteClip(items[selectedIdx].dataset.id);
     return;
@@ -739,19 +943,57 @@ let settings = {};
 let clippyStatus = {}; // hotkey/accessibility status from Swift bridge
 let privacyStatus = {};
 
+window._onApplications = (apps) => { applications = Array.isArray(apps) ? apps : []; if (settingsVisible) renderApplicationChoices(); };
+function ignoreCurrentApp() {
+  if (!privacyStatus.front_app_bundle_id) return;
+  const input = document.getElementById('set-ignored');
+  input.value = [...new Set([...input.value.split('\n').filter(Boolean), privacyStatus.front_app_bundle_id])].join('\n');
+  renderApplicationChoices();
+}
+function setIgnoredApp(bundle, ignored) {
+  const input = document.getElementById('set-ignored');
+  const values = new Set(input.value.split('\n').map(s => s.trim()).filter(Boolean));
+  if (ignored) values.add(bundle); else values.delete(bundle);
+  input.value = [...values].join('\n');
+}
+function renderApplicationChoices() {
+  const host = document.getElementById('application-choices');
+  if (!host) return;
+  const ignored = document.getElementById('set-ignored').value.split('\n');
+  host.innerHTML = applications.map((app, index) => `<label style="display:block;font-size:12px;padding:4px"><input type="checkbox" ${ignored.includes(app.bundle_id) ? 'checked' : ''} onchange="setIgnoredApp(applications[${index}].bundle_id,this.checked)"> ${escapeHtml(app.name || app.bundle_id)}</label>`).join('') || '<p style="font-size:11px">应用列表等待加载，可使用高级设置。</p>';
+}
 // Listen for status updates from Swift
 window._onClippyStatus = (status) => {
   clippyStatus = status;
-  if (settingsVisible) renderSettings();
+  const labels = {recording:'正在记录',paused:'已暂停记录',ignored:'当前应用已忽略',error:'记录异常',sensitive:'敏感内容未记录',starting:'正在启动'};
+  const state = document.getElementById('recording-status');
+  state.textContent = labels[status.recording_state] || '等待记录状态';
+  state.title = [status.recording_message, status.last_capture_at ? '最近记录：' + formatDateTime(status.last_capture_at) : ''].filter(Boolean).join(' · ');
+  if (settingsVisible) updateSettingsDiagnostics();
 };
 window._onHotkeyTriggered = (at) => {
   clippyStatus.last_hotkey_at = at;
   showToast(`快捷键已触发：${new Date(at).toLocaleTimeString('zh-CN', { hour12: false })}`);
-  if (settingsVisible) renderSettings();
+  if (settingsVisible) updateSettingsDiagnostics();
 };
 window._onPasteResult = (result) => {
   showToast(result.message || '粘贴状态已更新');
 };
+
+function updateSettingsDiagnostics() {
+  const values = {
+    'settings-hotkey-status': clippyStatus.hotkey_usable_now
+      ? `OK ${clippyStatus.hotkey_combo || settings.hotkey_combo || '⌘⇧V'} 当前可用`
+      : `WARN ${clippyStatus.hotkey_error || '快捷键尚未就绪'}`,
+    'settings-access-status': clippyStatus.accessibility_granted
+      ? 'OK 辅助功能已授权（支持直接粘贴）' : 'WARN 辅助功能未授权（仅复制到剪贴板）',
+    'settings-last-hotkey': '上次触发：' + formatDateTime(clippyStatus.last_hotkey_at)
+  };
+  for (const [id, value] of Object.entries(values)) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = value;
+  }
+}
 
 function formatDateTime(iso) {
   if (!iso) return '暂无';
@@ -773,6 +1015,7 @@ async function loadSettings() {
   }
   // Request status from Swift bridge
   window.webkit?.messageHandlers?.ClippyBridge?.postMessage({ action: 'getStatus' });
+  window.webkit?.messageHandlers?.ClippyBridge?.postMessage({ action: 'getApplications' });
 }
 
 async function saveSettings() {
@@ -809,6 +1052,8 @@ function toggleSettings() {
 }
 
 function renderSettings() {
+  renderedListKey = null;
+  list.classList.add('settings');
   const retentionOptions = [
     { value: 1, label: '1 小时' },
     { value: 3, label: '3 小时' },
@@ -848,9 +1093,9 @@ function renderSettings() {
       <div style="margin-bottom:16px;padding:10px;background:rgba(0,0,0,0.02);border-radius:10px;border:1px solid var(--border);">
         <p style="font-size:11px;font-weight:600;color:var(--text2);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">快捷键状态</p>
         <div style="font-size:12px;line-height:1.8;">
-          <div>${hotkeyIcon} ${hotkeyDesc}</div>
-          <div>${accessIcon} ${accessDesc}</div>
-          <div>上次触发：${formatDateTime(clippyStatus.last_hotkey_at)}</div>
+          <div id="settings-hotkey-status">${hotkeyIcon} ${hotkeyDesc}</div>
+          <div id="settings-access-status">${accessIcon} ${accessDesc}</div>
+          <div id="settings-last-hotkey">上次触发：${formatDateTime(clippyStatus.last_hotkey_at)}</div>
         </div>
         <div style="display:flex;gap:6px;margin-top:8px;">
           <button onclick="testHotkey()" style="padding:4px 10px;border:1px solid var(--border);border-radius:6px;font-size:11px;cursor:pointer;background:white;">测试快捷键</button>
@@ -899,8 +1144,11 @@ function renderSettings() {
       </div>
 
       <div style="margin-bottom:16px;">
-        <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">忽略的应用 (Bundle ID，每行一个)</label>
-        <textarea id="set-ignored" rows="4" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;background:var(--card);font-family:'SF Mono',monospace;resize:vertical;" placeholder="com.1password.1password&#10;com.apple.keychainaccess">${(settings.ignored_apps || []).join('\n')}</textarea>
+        <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">忽略的应用</label>
+        ${privacyStatus.front_app_bundle_id ? '<button onclick="ignoreCurrentApp()">忽略当前应用</button>' : ''}
+        <div id="application-choices" style="max-height:160px;overflow:auto;margin:8px 0"></div>
+        <details><summary style="font-size:11px">高级：手动编辑 Bundle ID</summary>
+        <textarea id="set-ignored" rows="4" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;background:var(--card);font-family:'SF Mono',monospace;resize:vertical;" placeholder="com.1password.1password&#10;com.apple.keychainaccess">${escapeHtml((settings.ignored_apps || []).join('\n'))}</textarea></details>
         <p style="font-size:10px;color:var(--text2);margin-top:4px;">默认忽略：${sensitiveDefaults.join('、')}</p>
       </div>
 
@@ -915,6 +1163,7 @@ function renderSettings() {
       </div>
     </div>
   `;
+  renderApplicationChoices();
 }
 
 async function pauseRecording(minutes) {
@@ -940,6 +1189,7 @@ async function clearRecent(minutes) {
     showToast(errorMessage(res.status));
     return;
   }
+  deletedClips = [];
   const data = await res.json();
   showToast(`已清除 ${data.deleted} 条记录`);
   loadSettings().then(renderSettings);
@@ -963,10 +1213,27 @@ function applySettings() {
   saveSettings().then(() => toggleSettings());
 }
 
+// ── Native keyboard context ──
+let composingText = false;
+function syncNativeKeyboardContext() {
+  window.webkit?.messageHandlers?.ClippyBridge?.postMessage({
+    action: 'keyboardContext',
+    composing: composingText,
+    modal: !!document.querySelector('dialog[open]')
+  });
+}
+document.addEventListener('compositionstart', () => { composingText = true; syncNativeKeyboardContext(); });
+document.addEventListener('compositionend', () => { composingText = false; syncNativeKeyboardContext(); });
+const modalObserver = new MutationObserver(syncNativeKeyboardContext);
+document.querySelectorAll('dialog').forEach(dialog => modalObserver.observe(dialog, {attributes: true, attributeFilter: ['open']}));
+syncNativeKeyboardContext();
+
 // ── Init ──
+loadSources();
 fetchClips();
 loadSettings();
 setInterval(fetchClips, 2000);
+setInterval(loadSources, 10000);
 </script>
 </body>
 </html>

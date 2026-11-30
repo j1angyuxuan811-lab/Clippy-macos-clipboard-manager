@@ -24,7 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
-func TestMigrateEmptyIgnoredApps(t *testing.T) {
+func TestLoadPreservesExplicitEmptyIgnoredApps(t *testing.T) {
 	dir := t.TempDir()
 	// Simulate existing user with empty ignored_apps
 	settingsJSON := `{"retention_hours":72,"ignored_apps":[],"max_items":500,"paste_directly":false}`
@@ -35,9 +35,9 @@ func TestMigrateEmptyIgnoredApps(t *testing.T) {
 
 	cfg := Load(dir)
 
-	// Should have migrated to defaults
-	if len(cfg.IgnoredApps) != len(DefaultIgnoredApps) {
-		t.Errorf("expected migration to %d default apps, got %d", len(DefaultIgnoredApps), len(cfg.IgnoredApps))
+	// An explicit user choice must survive restarting the app.
+	if len(cfg.IgnoredApps) != 0 {
+		t.Errorf("expected explicit empty ignored_apps preserved, got %v", cfg.IgnoredApps)
 	}
 	// Other settings should be preserved
 	if cfg.RetentionHours != 72 {

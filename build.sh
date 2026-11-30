@@ -1,11 +1,11 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="$ROOT/.clippy-build/Clippy.app"
 GO_BIN="$ROOT/go-backend"
 BUNDLE_ID="com.iris.clippy"
-VERSION="1.2.1"
+VERSION="1.3.1"
 
 echo "🔨 Building Go backend..."
 cd "$GO_BIN"
@@ -31,6 +31,15 @@ cp "$GO_BIN/clippy-server" "$APP/Contents/Resources/go-backend/"
 
 # Copy UI files
 cp -r "$ROOT/ui-prototype" "$APP/Contents/Resources/"
+cp "$ROOT/assets/MenuBarIcon.png" "$APP/Contents/Resources/"
+# Compile the native icon stack and its legacy fallback with full Xcode.
+DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun actool \
+  "$ROOT/assets/AppIcon.icon" \
+  --compile "$APP/Contents/Resources" \
+  --app-icon AppIcon --target-device mac --platform macosx \
+  --minimum-deployment-target 13.0 \
+  --output-partial-info-plist "$ROOT/.clippy-build/AppIcon.plist" \
+  --output-format human-readable-text
 
 # Write Info.plist with stable bundle identifier (required for accessibility persistence)
 cat > "$APP/Contents/Info.plist" << EOF
@@ -46,6 +55,10 @@ cat > "$APP/Contents/Info.plist" << EOF
     <string>Clippy</string>
     <key>CFBundleExecutable</key>
     <string>Clippy</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>CFBundleVersion</key>
     <string>${VERSION}</string>
     <key>CFBundleShortVersionString</key>

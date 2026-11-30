@@ -1,12 +1,15 @@
 package api
 
 import (
+	"clippy-backend/internal/config"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"clippy-backend/internal/buildinfo"
 	"clippy-backend/internal/db"
@@ -248,5 +251,128 @@ func TestDeleteRecentRequiresMinutes(t *testing.T) {
 
 	if w.Code != 400 {
 		t.Errorf("expected 400 without minutes param, got %d", w.Code)
+	}
+}
+
+func TestSearchIncludesAllRetainedMatches(t *testing.T) {
+	srv, token := setupTestServer(t)
+	for i := 0; i < 260; i++ {
+		if _, err := srv.store.Create(fmt.Sprintf("search-history-%03d", i), "text", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest("GET", "/api/clips?q=search-history-", nil)
+	req.Header.Set("X-Clippy-Token", token)
+	w := httptest.NewRecorder()
+	srv.router.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("search status %d", w.Code)
+	}
+	var result struct {
+		Clips []db.Item `json:"clips"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Clips) != 260 {
+		t.Fatalf("wanted all 260 retained matches, got %d", len(result.Clips))
+	}
+}
+
+func TestNativeCaptureAndTrash(t *testing.T) {
+	s, token := setupTestServer(t)
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("X-Clippy-Token", token)
+		w := httptest.NewRecorder()
+		s.router.ServeHTTP(w, r)
+		return w
+	}
+	w := call("POST", "/api/capture", `{"content":"  exact\n","content_type":"text","source_app":"app","html_content":"<b>x</b>"}`)
+	if w.Code != 200 {
+		t.Fatalf("capture: %d %s", w.Code, w.Body)
+	}
+	var a db.Item
+	if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Content != "  exact\n" || a.SourceApp != "app" {
+		t.Fatalf("capture lost data: %+v", a)
+	}
+	path := fmt.Sprintf("/api/clips/%d", a.ID)
+	if w = call("DELETE", path, ""); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if w = call("POST", path+"/copy", ""); w.Code != 404 {
+		t.Fatal("trash copied")
+	}
+	if w = call("POST", path+"/restore", ""); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if w = call("PUT", path+"/snippet", `{"title":"Name","group_name":"Group"}`); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	w = call("GET", "/api/clips?snippets=1&source=app&q=Name", "")
+	var out struct{ Clips []db.Item }
+	json.Unmarshal(w.Body.Bytes(), &out)
+	if len(out.Clips) != 1 || !out.Clips[0].IsSnippet {
+		t.Fatalf("filter: %s", w.Body)
+	}
+}
+
+func TestCaptureRespectsPrivacyState(t *testing.T) {
+	s, token := setupTestServer(t)
+	call := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/capture", strings.NewReader(body))
+		r.Header.Set("X-Clippy-Token", token)
+		w := httptest.NewRecorder()
+		s.router.ServeHTTP(w, r)
+		return w
+	}
+	config.Pause(time.Minute)
+	defer config.Resume()
+	w := call(`{"content":"secret","content_type":"text"}`)
+	if !strings.Contains(w.Body.String(), `"reason":"paused"`) {
+		t.Fatal(w.Body)
+	}
+	config.Resume()
+	cfg := config.Get()
+	cfg.IgnoredApps = []string{"ignored.app"}
+	if err := config.Update(cfg); err != nil {
+		t.Fatal(err)
+	}
+	w = call(`{"content":"secret","content_type":"text","source_app":"ignored.app"}`)
+	if !strings.Contains(w.Body.String(), `"reason":"ignored"`) {
+		t.Fatal(w.Body)
+	}
+	a, e := s.store.List(200)
+	if e != nil || len(a) != 0 {
+		t.Fatalf("privacy capture stored: %v %v", a, e)
+	}
+}
+
+func TestPrivacyClearRejectsPendingCaptureAfterRestart(t *testing.T) {
+	s, token := setupTestServer(t)
+	old := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano)
+	call := func(s *Server, method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("X-Clippy-Token", token)
+		w := httptest.NewRecorder()
+		s.router.ServeHTTP(w, r)
+		return w
+	}
+	if w := call(s, "DELETE", "/api/clips/recent?minutes=5", ""); w.Code != 200 {
+		t.Fatalf("clear %d %s", w.Code, w.Body)
+	}
+	body := fmt.Sprintf(`{"content":"delayed OCR","content_type":"text","captured_at":%q}`, old)
+	for _, server := range []*Server{s, New(s.store, "", s.imagesDir, filepath.Dir(s.imagesDir), token)} {
+		w := call(server, "POST", "/api/capture", body)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"reason":"privacy_cleared"`) {
+			t.Fatalf("pending accepted: %d %s", w.Code, w.Body)
+		}
+	}
+	clips, e := s.store.List(200)
+	if e != nil || len(clips) != 0 {
+		t.Fatalf("pending persisted %v %v", clips, e)
 	}
 }

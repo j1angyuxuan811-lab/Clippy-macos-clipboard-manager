@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="$ROOT/.clippy-build/Clippy.app"
 TARGET="/Applications/Clippy.app"
-VERSION="1.2.1"
+VERSION="1.3.1"
 
 if [ ! -d "$APP" ]; then
   echo "Missing build bundle: $APP"
