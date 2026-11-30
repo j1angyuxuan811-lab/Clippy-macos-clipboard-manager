@@ -6,6 +6,9 @@ APP="$ROOT/.clippy-build/Clippy.app"
 GO_BIN="$ROOT/go-backend"
 BUNDLE_ID="com.iris.clippy"
 VERSION="1.3.1"
+SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+SOURCE_DIRTY=false
+if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then SOURCE_DIRTY=true; fi
 
 echo "🔨 Building Go backend..."
 cd "$GO_BIN"
@@ -49,6 +52,10 @@ cat > "$APP/Contents/Info.plist" << EOF
 <dict>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
+    <key>ClippySourceCommit</key>
+    <string>${SOURCE_COMMIT}</string>
+    <key>ClippySourceDirty</key>
+    <string>${SOURCE_DIRTY}</string>
     <key>CFBundleName</key>
     <string>Clippy</string>
     <key>CFBundleDisplayName</key>
