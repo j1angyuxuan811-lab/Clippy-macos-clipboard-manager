@@ -1,8 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"log"
 	"net/http"
@@ -10,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"clippy-backend/internal/buildinfo"
@@ -21,6 +28,7 @@ import (
 )
 
 type Server struct {
+	captureMu sync.Mutex
 	store     *db.Store
 	router    *mux.Router
 	imagesDir string
@@ -88,6 +96,10 @@ func (s *Server) routes(staticDir string) {
 
 	// API routes
 	api := s.router.PathPrefix("/api").Subrouter()
+	api.HandleFunc("/capture", s.handleCapture).Methods("POST")
+	api.HandleFunc("/clips/sources", s.handleSources).Methods("GET")
+	api.HandleFunc("/clips/{id}/restore", s.handleRestore).Methods("POST")
+	api.HandleFunc("/clips/{id}/snippet", s.handleSnippet).Methods("PUT")
 	api.HandleFunc("/clips", s.handleList).Methods("GET")
 	api.HandleFunc("/clips", s.handleCreate).Methods("POST")
 	api.HandleFunc("/clips/image", s.handleImageUpload).Methods("POST")
@@ -118,15 +130,12 @@ func (s *Server) ListenAndServe(addr string) error {
 }
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query().Get("q")
-	var clips []db.Item
-	var err error
-
-	if query != "" {
-		clips, err = s.store.Search(query)
-	} else {
-		clips, err = s.store.List(200)
+	q := r.URL.Query()
+	limit := 0
+	if q.Get("q") == "" && q.Get("type") == "" && q.Get("source") == "" && q.Get("snippets") == "" && q.Get("pinned") == "" {
+		limit = 200
 	}
+	clips, err := s.store.Filter(q.Get("q"), q.Get("type"), q.Get("source"), q.Get("snippets") == "1", q.Get("pinned") == "1", limit)
 
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -136,30 +145,12 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		clips = []db.Item{}
 	}
 
-	// Add absolute image paths for WebView access
-	type ClipJSON struct {
-		ID           int    `json:"id"`
-		Content      string `json:"content"`
-		ContentType  string `json:"content_type"`
-		ImagePath    string `json:"image_path,omitempty"`
-		ImageAbsPath string `json:"image_abs_path,omitempty"`
-		Tags         string `json:"tags"`
-		IsPinned     bool   `json:"pinned"`
-		HotCount     int    `json:"hot_count"`
-		CreatedAt    string `json:"created_at"`
-	}
-	result := make([]ClipJSON, 0, len(clips))
+	result := make([]db.Item, 0, len(clips))
 	for _, c := range clips {
-		cj := ClipJSON{
-			ID: c.ID, Content: c.Content, ContentType: c.ContentType,
-			ImagePath: c.ImagePath, Tags: c.Tags, IsPinned: c.IsPinned,
-			HotCount: c.HotCount, CreatedAt: c.CreatedAt,
-		}
 		if c.ImagePath != "" {
-			absPath := filepath.Join(s.imagesDir, filepath.Base(c.ImagePath))
-			cj.ImageAbsPath = absPath
+			c.ImageAbsPath = filepath.Join(s.imagesDir, filepath.Base(c.ImagePath))
 		}
-		result = append(result, cj)
+		result = append(result, c)
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{
@@ -217,8 +208,17 @@ func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to save image", 500)
 		return
 	}
-	defer out.Close()
-	io.Copy(out, file)
+	if _, err = io.Copy(out, file); err != nil {
+		out.Close()
+		os.Remove(dst)
+		http.Error(w, "failed to save image", 500)
+		return
+	}
+	if err = out.Close(); err != nil {
+		os.Remove(dst)
+		http.Error(w, "failed to save image", 500)
+		return
+	}
 
 	// Get file size for logging
 	info, _ := os.Stat(dst)
@@ -242,9 +242,9 @@ func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(mux.Vars(r)["id"])
-	err := s.store.Delete(id)
+	err := s.store.Trash(id)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		writeStoreError(w, err)
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]string{"status": "deleted"})
@@ -254,7 +254,7 @@ func (s *Server) handlePin(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(mux.Vars(r)["id"])
 	err := s.store.TogglePin(id)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
+		writeStoreError(w, err)
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]string{"status": "toggled"})
@@ -270,23 +270,10 @@ func (s *Server) handleCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// For image clips, return the absolute image file path
-	response := map[string]interface{}{
-		"id":           item.ID,
-		"content":      item.Content,
-		"content_type": item.ContentType,
-		"image_path":   item.ImagePath,
-		"pinned":       item.IsPinned,
-		"created_at":   item.CreatedAt,
+	if item.ImagePath != "" {
+		item.ImageAbsPath = filepath.Join(s.imagesDir, filepath.Base(item.ImagePath))
 	}
-
-	if item.ContentType == "image" && item.ImagePath != "" {
-		absPath := filepath.Join(s.imagesDir, filepath.Base(item.ImagePath))
-		response["image_abs_path"] = absPath
-		log.Printf("📋 Copy requested for image: %s", absPath)
-	}
-
-	json.NewEncoder(w).Encode(response)
+	json.NewEncoder(w).Encode(item)
 }
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
@@ -387,6 +374,8 @@ func (s *Server) handlePrivacyStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteRecent(w http.ResponseWriter, r *http.Request) {
+	s.captureMu.Lock()
+	defer s.captureMu.Unlock()
 	minutesStr := r.URL.Query().Get("minutes")
 	minutes, err := strconv.Atoi(minutesStr)
 	if err != nil || minutes <= 0 {
@@ -414,7 +403,7 @@ func detectType(content string) string {
 
 	// URL
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
-		return "link"
+		return "url"
 	}
 
 	// Code indicators
@@ -427,4 +416,143 @@ func detectType(content string) string {
 	}
 
 	return "text"
+}
+
+func writeStoreError(w http.ResponseWriter, err error) {
+	status := 500
+	if errors.Is(err, sql.ErrNoRows) {
+		status = 404
+	}
+	http.Error(w, err.Error(), status)
+}
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(mux.Vars(r)["id"])
+	if err := s.store.Restore(id); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	item, err := s.store.Get(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	json.NewEncoder(w).Encode(item)
+}
+func (s *Server) handleSnippet(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(mux.Vars(r)["id"])
+	var req struct {
+		Title     string `json:"title"`
+		GroupName string `json:"group_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid body", 400)
+		return
+	}
+	if err := s.store.SaveSnippet(id, req.Title, req.GroupName); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	item, err := s.store.Get(id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	json.NewEncoder(w).Encode(item)
+}
+func (s *Server) handleSources(w http.ResponseWriter, r *http.Request) {
+	a, err := s.store.Sources()
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{"sources": a})
+}
+func (s *Server) handleCapture(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		db.Item
+		ImageData  string `json:"image_data"`
+		CapturedAt string `json:"captured_at"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid body", 400)
+		return
+	}
+	s.captureMu.Lock()
+	defer s.captureMu.Unlock()
+	capturedAt := time.Now().UTC()
+	if req.CapturedAt != "" {
+		var err error
+		capturedAt, err = time.Parse(time.RFC3339Nano, req.CapturedAt)
+		if err != nil {
+			http.Error(w, "invalid captured_at", 400)
+			return
+		}
+	}
+	cutoff, err := s.store.CaptureCutoff()
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if !cutoff.IsZero() && !capturedAt.After(cutoff) {
+		json.NewEncoder(w).Encode(map[string]interface{}{"skipped": true, "reason": "privacy_cleared"})
+		return
+	}
+	reason := ""
+	if config.IsPaused() {
+		reason = "paused"
+	} else if config.IsAppIgnored(req.SourceApp) {
+		reason = "ignored"
+	}
+	if reason != "" {
+		json.NewEncoder(w).Encode(map[string]interface{}{"skipped": true, "reason": reason})
+		return
+	}
+	switch req.ContentType {
+	case "text", "code", "url", "image", "file":
+	default:
+		http.Error(w, "invalid content_type", 400)
+		return
+	}
+	if req.RTFData != "" {
+		if _, err := base64.StdEncoding.DecodeString(req.RTFData); err != nil {
+			http.Error(w, "invalid rtf_data", 400)
+			return
+		}
+	}
+	if req.ContentType == "text" {
+		req.ContentType = detectType(req.Content)
+	}
+	hash := ""
+	req.Item.ImagePath = ""
+	if req.ContentType == "image" {
+		data, err := base64.StdEncoding.DecodeString(req.ImageData)
+		if err != nil {
+			http.Error(w, "invalid image_data", 400)
+			return
+		}
+		if _, err = png.DecodeConfig(bytes.NewReader(data)); err != nil {
+			http.Error(w, "image_data must be PNG", 400)
+			return
+		}
+		hash = fmt.Sprintf("%x", sha256.Sum256(data))
+		req.Item.ImagePath = hash + ".png"
+		if err = os.MkdirAll(s.imagesDir, 0700); err != nil {
+			http.Error(w, "failed to create images directory", 500)
+			return
+		}
+		if err = os.WriteFile(filepath.Join(s.imagesDir, req.Item.ImagePath), data, 0600); err != nil {
+			http.Error(w, "failed to save image", 500)
+			return
+		}
+	}
+	item, err := s.store.Capture(req.Item, hash)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if item.ImagePath != "" {
+		item.ImageAbsPath = filepath.Join(s.imagesDir, filepath.Base(item.ImagePath))
+	}
+	json.NewEncoder(w).Encode(item)
 }

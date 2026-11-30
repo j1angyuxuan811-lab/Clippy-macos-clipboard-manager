@@ -1,157 +1,73 @@
-# Clippy - macOS Clipboard Manager
+<p align="center"><img src="assets/AppIcon.icon/Assets/Artwork.png" width="112" alt="Clippy icon"></p>
 
-Clippy is a local-first macOS clipboard manager for keyboard-first paste workflows. It runs as a menu bar app and focuses on a Windows-style clipboard interaction: press `Command + Shift + V` in any text field, choose an item with the keyboard, and paste it back into the original app.
+# Clippy
 
-Current version: `1.2.1`
+English · [简体中文](README.zh-CN.md)
+
+Your clipboard history, right beside your input.
+
+Clippy is an open-source clipboard manager for macOS. Press **⌘⇧V** to find previous text, images and links near your current input, then continue your work.
+
+**[↓ Download Mac Beta](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [Installation](docs/INSTALL.md) · [Report a problem](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
+
+For M-series Macs (Apple Silicon) · Not notarized by Apple
+
+![Clippy demo using synthetic clipboard records](screenshots/release-demo.gif)
+
+Synthetic records and a simulated input target, rendered with the production UI.
 
 ## Features
 
-- **Global shortcut**: `Command + Shift + V` opens the clipboard panel from any app.
-- **Caret-aware panel placement**: in typing contexts, the panel is positioned near the input caret and avoids covering the active input area when Accessibility data is available.
-- **Keyboard-first workflow**: `Up` / `Down` selects items, `Enter` pastes, `Esc` closes.
-- **Direct paste flow**: Clippy captures the source app before opening the panel, then restores it and triggers paste after selection.
-- **Stable keyboard fallback**: AppKit local key handling backs up WKWebView keyboard events for Arrow / Enter / Esc navigation.
-- **Local clipboard history**: Go backend polls the macOS clipboard, stores items in SQLite, and deduplicates repeated content.
-- **Text, code, URL, and image support**: image captures are stored locally and deduplicated by hash.
-- **UTF-8 text handling**: clipboard text is read through UTF-8 plain-text candidates first, with replacement-character noise filtered before storage.
-- **Privacy controls**: local-only API on `127.0.0.1`, random session token for sensitive API calls, default ignored sensitive apps, pause/resume, and recent-history cleanup.
-- **Configurable retention**: default retention is 7 days, with pinned items preserved.
-- **Liquid glass UI**: AppKit `NSVisualEffectView` shell with a lightweight WKWebView interface.
+- **Close at hand:** opens near the active input when Accessibility information is available.
+- **Keyboard-first:** arrows to select, Enter to paste, Space to preview, Esc to close.
+- **Find past copies:** search retained history and filter by type or source app.
+- **Keep useful content:** pin records or save named snippets with optional groups.
+- **Beyond plain text:** images, links, rich text and file references; local image OCR.
+- **Local history:** on-device storage, ignored applications, recording pause and recent-history cleanup.
+- **Fits your Mac:** a translucent glass interface with light and dark appearances.
 
 ## Install
 
-Build and install locally:
+1. Download `Clippy-1.3.1-arm64-beta.dmg` from [Releases](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases).
+2. Open it and drag **Clippy** into **Applications**.
+3. Launch Clippy. No Go, Swift, Xcode or Homebrew installation is required.
 
-```bash
-git clone https://github.com/j1angyuxuan811-lab/clippy-macos-clipboard-manager.git
-cd clippy-macos-clipboard-manager
-./start.sh
-```
+**Beta signing status:** ad-hoc signed, without Developer ID signing or Apple notarization. macOS may block the first launch. If you trust the download, follow [the installation instructions](docs/INSTALL.md); do not disable Gatekeeper globally.
 
-`./start.sh` builds the Go backend, builds the Swift app, assembles `Clippy.app`, installs it to `/Applications`, stops older Clippy processes, launches the app, and checks the backend version.
+**Compatibility:** for M-series Macs (Apple Silicon); Intel Macs are not currently supported. Native Liquid Glass requires macOS 26 or later. Tested locally on macOS 27.0.1; compatibility with earlier macOS versions is still being tested. The beta app interface is primarily Chinese; both README languages describe the same app.
 
-If you only want to build the app bundle:
+## Get started
 
-```bash
-./build.sh
-```
+Copy text or an image, press **⌘⇧V** in a text field, choose a record and press **Enter**.
 
-The built app is written to `.clippy-build/Clippy.app`.
+For direct paste and input-aware positioning, enable Clippy in **System Settings → Privacy & Security → Accessibility**. Without permission, history and copying remain available, while direct paste and positioning are limited. Some apps do not expose accurate input geometry.
 
-## First Run
+| Action | Shortcut |
+| --- | --- |
+| Toggle panel | ⌘⇧V |
+| Select / paste | ↑ ↓ / Enter |
+| Plain-text paste | ⇧Enter |
+| Preview | Space |
+| Paste first nine records | ⌘1–⌘9 |
+| Delete / undo | ⌥⌫ / ⌘Z |
+| Close | Esc |
 
-For direct paste and caret-aware placement, grant Accessibility permission:
+Record deletion, preview and undo shortcuts apply outside text-editing fields.
 
-System Settings -> Privacy & Security -> Accessibility -> enable Clippy
+## Privacy
 
-Without Accessibility permission, Clippy can still keep clipboard history and copy selected text, but direct paste and caret-based targeting may fall back to less precise behavior.
+History and image files are stored in `~/Library/Application Support/Clippy/`. OCR runs locally. There is no cloud sync. The app communicates with its bundled backend on the local loopback interface.
 
-## Usage
+Local storage is **not an encrypted vault**. Configure ignored apps and avoid retaining passwords or other sensitive content. Do not attach private clipboard contents when reporting issues. A missing original image file cannot be reconstructed from its history entry.
 
-| Action | Shortcut / Control |
-|---|---|
-| Open clipboard panel | `Command + Shift + V` |
-| Open from menu bar | Click the Clippy menu bar icon |
-| Move selection | `Up` / `Down` |
-| Paste selected item | `Enter` |
-| Close panel | `Esc` |
-| Quick paste visible items | `Command + 1` through `Command + 9` |
-| Paste as plain text | `Shift + Enter` |
-| Search | Type in the search field |
-| Pin / delete | Hover an item and use the item actions |
-| Quit | Menu bar context menu -> `退出 Clippy` |
+## Updates and development
 
-## Architecture
+There is no in-app automatic updater. Download a newer release, quit Clippy and replace the app in Applications.
 
-```text
-Clippy.app
-├── Swift / AppKit
-│   ├── menu bar app
-│   ├── NSPanel positioning
-│   ├── global hotkey via HotKey
-│   ├── Accessibility target capture
-│   └── paste simulation
-├── WKWebView UI
-│   ├── clipboard list
-│   ├── search and settings
-│   └── keyboard bridge
-└── Go backend
-    ├── clipboard polling
-    ├── SQLite persistence
-    ├── local REST API
-    └── image storage / cleanup
-```
+Built with Swift / AppKit, WKWebView, Go and SQLite. See [CONTRIBUTING.md](CONTRIBUTING.md) for build and test instructions.
 
-### Tech Stack
+## Origins and license
 
-| Layer | Tech | Responsibility |
-|---|---|---|
-| Shell | Swift + AppKit | Menu bar app, panel lifecycle, hotkey, paste target restore |
-| UI | WKWebView + HTML/CSS/JS | Clipboard list, search, settings, keyboard navigation |
-| Backend | Go | Clipboard monitor, SQLite store, REST API |
-| Storage | SQLite + local image files | History, pins, image paths, cleanup |
+This release continues the [original Clippy project](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager), with updated UI, capture, keyboard handling and distribution materials. Existing Git history is preserved.
 
-## Local API
-
-The backend listens only on `127.0.0.1:5100`. Sensitive endpoints require the session token injected into the WebView as `X-Clippy-Token`.
-
-Common endpoints:
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/health` | Health and version |
-| GET | `/api/clips` | List clipboard items |
-| POST | `/api/clips` | Add a text item |
-| POST | `/api/clips/{id}/copy` | Mark / return an item for paste |
-| PUT | `/api/clips/{id}/pin` | Toggle pin |
-| DELETE | `/api/clips/{id}` | Delete item |
-| DELETE | `/api/clips/recent?minutes=...` | Delete recent items |
-| GET / PUT | `/api/settings` | Read or update settings |
-| POST | `/api/pause` | Pause recording |
-| POST | `/api/resume` | Resume recording |
-
-## Development
-
-Requirements:
-
-- macOS 13+
-- Go 1.21+
-- Xcode Command Line Tools
-- Swift Package Manager
-
-Useful commands:
-
-```bash
-# Go tests
-cd go-backend
-go test ./...
-
-# Swift release build
-cd swift-frontend
-swift build -c release
-
-# Contract tests
-cd ..
-for test in swift-frontend/Tests/*.sh; do sh "$test"; done
-
-# Build, install, and launch
-./start.sh
-```
-
-## Verification Status
-
-The current local build has been verified with:
-
-- `go test ./...`
-- `swift build -c release`
-- `swift-frontend/Tests/*.sh`
-- `/api/health` returning `version: 1.2.1`
-- single running Clippy app process and single backend process
-
-## Notes
-
-Clippy is still a personal project and local prototype. The most important remaining product decisions are packaging, update flow, paid distribution model, and whether to add account-based licensing.
-
-## License
-
-MIT
+[MIT License](LICENSE). Third-party components retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

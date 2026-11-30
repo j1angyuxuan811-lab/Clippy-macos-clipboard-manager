@@ -1,0 +1,47 @@
+name: Verify and prepare beta draft
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing immutable source tag, e.g. v1.3.1-beta.2
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: release-beta
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go-backend/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify committed source and package
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
+          ./scripts/verify-release.sh "$RELEASE_TAG"
+      - name: Prepare draft release without replacing published assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'Release already exists. Refusing to replace assets.' >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" dist/*.dmg dist/SHA256SUMS.txt dist/release-manifest.json dist/verification.json --verify-tag --draft --prerelease --title "Clippy $RELEASE_TAG Beta · Apple Silicon" --notes-file docs/release/NOTES.md

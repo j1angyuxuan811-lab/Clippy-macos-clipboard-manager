@@ -1,10 +1,10 @@
-import SwiftUI
 import WebKit
 import Cocoa
 import Foundation
 import Carbon.HIToolbox
 import Darwin
 import HotKey
+import ServiceManagement
 
 // ── JS Bridge: handles clipboard operations from WebView ──
 class ClippyBridge: NSObject, WKScriptMessageHandler {
@@ -20,7 +20,13 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
                 print("❌ copyImage: missing path")
                 return
             }
-            copyImageToClipboard(path: path)
+            copyImageToClipboard(path: path, copyOnly: dict["copyOnly"] as? Bool ?? false)
+        case "getApplications":
+            sendApplications()
+        case "copyItem":
+            restoreItem(dict, copyOnly: true)
+        case "pasteItem":
+            restoreItem(dict)
         case "pasteText":
             guard let text = dict["text"] as? String else { return }
             pasteTextToActiveApp(text: text)
@@ -44,6 +50,9 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
                 self?.appDelegate?.requestAccessibilityIfNeeded()
                 self?.sendStatusToWebView()
             }
+        case "keyboardContext":
+            appDelegate?.webKeyboardComposing = dict["composing"] as? Bool ?? false
+            appDelegate?.webKeyboardModal = dict["modal"] as? Bool ?? false
         case "keyboardEvent":
             if let key = dict["key"] as? String,
                let selected = dict["selected"] as? Int,
@@ -69,7 +78,7 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
-    private func sendStatusToWebView() {
+    func sendStatusToWebView() {
         guard let delegate = appDelegate, let webView = delegate.webView else { return }
         _ = delegate.refreshAccessibilityStatus()
         let statusJSON: [String: Any] = [
@@ -81,7 +90,10 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
             "hotkey_error": delegate.hotkeyError,
             "last_hotkey_at": delegate.lastHotkeyAt,
             "accessibility_granted": delegate.accessibilityGranted,
-            "paste_directly": delegate.pasteDirectly
+            "paste_directly": delegate.pasteDirectly,
+            "recording_state": delegate.recordingState,
+            "recording_message": delegate.recordingMessage,
+            "last_capture_at": delegate.lastCaptureAt
         ]
         if let data = try? JSONSerialization.data(withJSONObject: statusJSON),
            let json = String(data: data, encoding: .utf8) {
@@ -95,6 +107,10 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
 
+        finishPaste(text: text)
+    }
+
+    private func finishPaste(text: String, allowTextInsertion: Bool = true) {
         // Hide panel first, then paste
         DispatchQueue.main.async { [weak self] in
             self?.appDelegate?.hidePanel()
@@ -110,7 +126,7 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
                     self?.pasteToLastTargetApp()
                     self?.sendPasteResult(status: "direct_paste_triggered", message: "已触发直接粘贴")
                 }
-            } else if delegate?.insertTextIntoCapturedTextElement(text) == true {
+            } else if allowTextInsertion && delegate?.insertTextIntoCapturedTextElement(text) == true {
                 self?.sendPasteResult(status: "direct_insert_triggered", message: "已插入到当前输入框")
             } else if wantsDirectPaste {
                 self?.sendPasteResult(status: "permission_blocked", message: "已复制；辅助功能权限未生效，需手动 ⌘V")
@@ -120,17 +136,62 @@ class ClippyBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
-    private func copyImageToClipboard(path: String) {
+    private func restoreItem(_ item: [String: Any], copyOnly: Bool = false) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        let text = item["content"] as? String ?? ""
+        board.setString(text, forType: .string)
+        var rich = false
+        if let html = item["html_content"] as? String, !html.isEmpty {
+            board.setString(html, forType: .html); rich = true
+        }
+        if let encoded = item["rtf_data"] as? String, let data = Data(base64Encoded: encoded), !data.isEmpty {
+            board.setData(data, forType: .rtf); rich = true
+        }
+        if let paths = item["file_paths"] as? [String], !paths.isEmpty {
+            let urls = paths.filter { $0.hasPrefix("/") }.map { NSURL(fileURLWithPath: $0) }
+            board.writeObjects(urls); rich = true
+        }
+        if copyOnly {
+            sendPasteResult(status: "copied", message: "已复制")
+        } else {
+            finishPaste(text: text, allowTextInsertion: !rich)
+        }
+    }
+
+    private func sendApplications() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var applications: [String: String] = [:]
+            for root in ["/Applications", NSHomeDirectory() + "/Applications", "/System/Applications"] {
+                guard let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: root), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { continue }
+                for case let url as URL in enumerator where url.pathExtension == "app" {
+                    enumerator.skipDescendants()
+                    if let bundle = Bundle(url: url), let id = bundle.bundleIdentifier {
+                        applications[id] = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String ?? url.deletingPathExtension().lastPathComponent
+                    }
+                }
+            }
+            let result = applications.map { ["bundle_id": $0.key, "name": $0.value] }.sorted { $0["name"]! < $1["name"]! }
+            guard let data = try? JSONSerialization.data(withJSONObject: result), let json = String(data: data, encoding: .utf8) else { return }
+            DispatchQueue.main.async { self?.appDelegate?.webView?.evaluateJavaScript("if(window._onApplications)window._onApplications(\(json));", completionHandler: nil) }
+        }
+    }
+
+    private func copyImageToClipboard(path: String, copyOnly: Bool = false) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
 
         let url = URL(fileURLWithPath: path)
         guard let image = NSImage(contentsOf: url) else {
-            print("❌ Failed to load image: \(path)")
+            sendPasteResult(status: "failed", message: "原图片文件不存在或无法读取")
             return
         }
 
         pasteboard.writeObjects([image])
+        if copyOnly {
+            sendPasteResult(status: "copied", message: "图片已复制")
+            return
+        }
         print("📋 Image copied to clipboard: \(path)")
 
         DispatchQueue.main.async { [weak self] in
@@ -208,8 +269,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var panel: NSPanel?
     var webView: WKWebView?
     var backendProcess: Process?
+    private let nativeCapture = NativeCapture()
+    var recordingState = "starting"
+    var recordingMessage = "采集正在启动"
+    var lastCaptureAt = ""
+    private var terminating = false
+    private var backendRestartCount = 0
     var clickOutsideMonitor: Any?
     var clickLocalMonitor: Any?
+    var webKeyboardComposing = false
+    var webKeyboardModal = false
     var typingKeyboardNavigationEnabled = false
     var typingKeyboardLocalMonitor: Any?
     var hotkeyGlobalMonitor: Any?
@@ -238,6 +307,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var carbonEventHandlerInstalled = false
     private var carbonEventHandlerRef: EventHandlerRef?
     private var libraryHotKey: HotKey?
+    private var libraryHotkeyIsDown = false
 
     private let backendURL: URL = {
         let appBundleURL = Bundle.main.bundleURL
@@ -263,16 +333,29 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // ── Launch ──
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
         startBackend()
         loadAPIToken()
         setupStatusItem()
+        configureLoginItem()
         setupPanel()
         registerHotkeyWithLibrary()  // Use HotKey library (like Maccy)
         checkAccessibilityForPaste() // Paste simulation: needs accessibility
         syncSettingsFromBackend()     // Load paste_directly setting
+        nativeCapture.token = { [weak self] in self?.apiToken ?? "" }
+        nativeCapture.refreshToken = { [weak self] in self?.refreshBackendToken(attempt: 0) }
+        nativeCapture.status = { [weak self] state, message, date in
+            guard let self else { return }
+            self.recordingState = state; self.recordingMessage = message
+            if let date { self.lastCaptureAt = date }
+            self.bridge?.sendStatusToWebView()
+        }
+        nativeCapture.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        terminating = true
+        nativeCapture.stop()
         stopBackend()
         unregisterCarbonHotkey()
         removeCarbonEventHandler()
@@ -280,9 +363,43 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cleanupMonitors()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel(source: .statusItem)
+        return false
+    }
+
+    private func setupMainMenu() {
+        let menu = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Clippy")
+        let settingsItem = NSMenuItem(title: "设置…", action: #selector(openClippySettings), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "退出 Clippy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        menu.addItem(appItem)
+
+        // Preserve standard text editing shortcuts without a SwiftUI Settings scene.
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "编辑")
+        for (title, action, key) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
+            editMenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
+        }
+        editItem.submenu = editMenu
+        menu.addItem(editItem)
+        NSApp.mainMenu = menu
+    }
+
+    @objc private func openClippySettings() {
+        showPanel(source: .statusItem)
+        webView?.evaluateJavaScript("if (typeof toggleSettings === 'function' && !settingsVisible) toggleSettings();", completionHandler: nil)
+    }
+
     // ── HotKey Library (like Maccy) ──
     func registerHotkeyWithLibrary() {
         libraryHotKey = nil // Release previous
+        libraryHotkeyIsDown = false
 
         let parsed = parseHotkeyComboToKeyCombo(hotkeyCombo)
         guard let keyCombo = parsed else {
@@ -298,8 +415,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let hotKey = HotKey(keyCombo: keyCombo)
         hotKey.keyDownHandler = { [weak self] in
-            self?.recordHotkeyTrigger(source: "hotkey-lib")
-            self?.togglePanel(source: .typingContext)
+            guard let self, !self.libraryHotkeyIsDown else { return }
+            self.libraryHotkeyIsDown = true
+            self.recordHotkeyTrigger(source: "hotkey-lib")
+            self.togglePanel(source: .typingContext)
+        }
+        hotKey.keyUpHandler = { [weak self] in
+            self?.libraryHotkeyIsDown = false
         }
         libraryHotKey = hotKey
 
@@ -497,11 +619,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 if delegate.handleTypingKeyboardNavigation(event) {
                     return nil
                 }
-                if delegate.matchesHotkey(event: event) {
-                    DispatchQueue.main.async {
-                        delegate.recordHotkeyTrigger(source: "cgeventtap")
-                        delegate.togglePanel(source: .typingContext)
+                // Carbon/HotKey owns the shortcut when registered. The tap still
+                // routes navigation, but must not toggle the panel a second time.
+                if delegate.libraryHotKey == nil, delegate.carbonHotkeyRef == nil,
+                   delegate.matchesHotkey(event: event) {
+                    if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                        DispatchQueue.main.async {
+                            delegate.recordHotkeyTrigger(source: "cgeventtap")
+                            delegate.togglePanel(source: .typingContext)
+                        }
                     }
+                    // A tap-owned shortcut must not also reach the NSEvent fallback.
+                    return nil
                 }
                 return Unmanaged.passUnretained(event)
             },
@@ -517,12 +646,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         }
         CGEvent.tapEnable(tap: tap, enable: true)
-        hotkeyRegistered = true
-        hotkeyUsableNow = true
-        hotkeyRequiresAccessibility = true
-        hotkeyMethod = "cgeventtap"
-        hotkeyError = ""
-        logStatus("CGEventTap hotkey monitor registered (\(hotkeyCombo))")
+        if libraryHotKey == nil && carbonHotkeyRef == nil {
+            hotkeyRegistered = true
+            hotkeyUsableNow = true
+            hotkeyRequiresAccessibility = true
+            hotkeyMethod = "cgeventtap"
+            hotkeyError = ""
+        }
+        logStatus("CGEventTap navigation monitor registered; shortcut owner=\(hotkeyMethod)")
     }
 
     func removeCGEventTapHotkey() {
@@ -664,6 +795,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         try? FileManager.default.createDirectory(atPath: imagesDir, withIntermediateDirectories: true, attributes: nil)
 
         process.arguments = [
+            "-native-capture",
             "-port", "5100",
             "-data", appSupportDir,
             "-images", imagesDir,
@@ -678,12 +810,45 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         process.standardOutput = try? FileHandle(forWritingTo: stdoutLog)
         process.standardError = try? FileHandle(forWritingTo: stderrLog)
 
+        process.terminationHandler = { [weak self] ended in
+            DispatchQueue.main.async {
+                guard let self, !self.terminating, self.backendProcess === ended else { return }
+                self.backendProcess = nil
+                self.recordingState = "error"; self.recordingMessage = "后端已退出，正在恢复"
+                self.bridge?.sendStatusToWebView()
+                guard self.backendRestartCount < 5 else { return }
+                self.backendRestartCount += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + CapturePolicy.retryDelay(self.backendRestartCount)) { [weak self] in
+                    guard let self, !self.terminating else { return }
+                    self.startBackend()
+                    self.refreshBackendToken(attempt: 0)
+                }
+            }
+        }
         do {
             try process.run()
             backendProcess = process
             print("🚀 Backend started (PID \(process.processIdentifier))")
         } catch {
             print("❌ Backend failed: \(error)")
+        }
+    }
+
+    private func refreshBackendToken(attempt: Int) {
+        guard !terminating else { return }
+        let path = appSupportDir + "/api_token"
+        if backendHealthVersion() != nil,
+           let value = try? String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+            apiToken = value
+            if let controller = webView?.configuration.userContentController {
+                controller.removeAllUserScripts()
+                controller.addUserScript(WKUserScript(source: "window.__CLIPPY_TOKEN__ = '\(value)';", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
+            webView?.evaluateJavaScript("window.__CLIPPY_TOKEN__ = '\(value)';", completionHandler: nil)
+            recordingState = "recording"; recordingMessage = "正在记录"
+            bridge?.sendStatusToWebView()
+        } else if attempt < 20 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshBackendToken(attempt: attempt + 1) }
         }
     }
 
@@ -725,14 +890,77 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // ── Status Bar ──
+    private func configureLoginItem() {
+        // Enable once for existing installations, then respect changes made in System Settings.
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "loginItemMigrationCompleted") {
+            defaults.set(true, forKey: "loginItemMigrationCompleted")
+            let status = SMAppService.mainApp.status
+            if status == .notRegistered || status == .notFound {
+                do {
+                    try SMAppService.mainApp.register()
+                } catch {
+                    logStatus("Login item registration failed: \(error.localizedDescription)")
+                }
+            }
+        }
+        refreshLoginItemMenu()
+    }
+
+    private func refreshLoginItemMenu() {
+        let status = SMAppService.mainApp.status
+        let item = statusMenu.item(withTag: 101)
+        item?.state = status == .enabled ? .on : (status == .requiresApproval ? .mixed : .off)
+        item?.title = status == .requiresApproval ? "登录时启动（待系统允许）" : "登录时启动"
+        logStatus("Login item status: \(status.rawValue) (enabled=\(status == .enabled))")
+    }
+
+    @objc private func toggleLoginItem() {
+        do {
+            let status = SMAppService.mainApp.status
+            if status == .enabled || status == .requiresApproval {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            logStatus("Login item change failed: \(error.localizedDescription)")
+            let alert = NSAlert()
+            alert.messageText = "无法更改登录启动"
+            alert.informativeText = "\(error.localizedDescription)\n可在系统设置的登录项中检查 Clippy。"
+            alert.runModal()
+        }
+        refreshLoginItemMenu()
+    }
+
+    @objc private func openLoginItemSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
     func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusMenu = NSMenu()
+        let loginItem = NSMenuItem(title: "登录时启动", action: #selector(toggleLoginItem), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.tag = 101
+        statusMenu.addItem(loginItem)
+        let loginSettings = NSMenuItem(title: "打开系统登录项设置…", action: #selector(openLoginItemSettings), keyEquivalent: "")
+        loginSettings.target = self
+        statusMenu.addItem(loginSettings)
+        statusMenu.addItem(.separator())
         let quitItem = NSMenuItem(title: "退出 Clippy", action: #selector(quitClippy), keyEquivalent: "q")
         quitItem.target = self
         statusMenu.addItem(quitItem)
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Clippy")
+            if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"),
+               let icon = NSImage(contentsOf: url) {
+                icon.size = NSSize(width: 18, height: 18)
+                icon.isTemplate = true
+                button.image = icon
+            } else {
+                button.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: "Clippy")
+            }
+            button.setAccessibilityLabel("Clippy")
             button.action = #selector(statusItemClicked)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -746,6 +974,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if event.type == .rightMouseUp {
+            refreshLoginItemMenu()
             statusItem.menu = statusMenu
             statusItem.button?.performClick(nil)
             statusItem.menu = nil
@@ -778,7 +1007,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         panel?.titlebarAppearsTransparent = true
         panel?.titleVisibility = .hidden
-        panel?.isMovableByWindowBackground = true
+        panel?.isMovableByWindowBackground = false
         panel?.level = .popUpMenu
         panel?.backgroundColor = .clear
         panel?.hasShadow = true
@@ -788,25 +1017,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         panel?.animationBehavior = .utilityWindow
         panel?.hidesOnDeactivate = false
         panel?.becomesKeyOnlyIfNeeded = false
-
-        panel?.contentView?.wantsLayer = true
-        panel?.contentView?.layer?.cornerRadius = 22
-        panel?.contentView?.layer?.masksToBounds = true
-        panel?.contentView?.layer?.borderWidth = 0.75
-        panel?.contentView?.layer?.borderColor = NSColor.white.withAlphaComponent(0.52).cgColor
-        panel?.contentView?.layer?.backgroundColor = NSColor.clear.cgColor
-
-        // Liquid Glass: use the system menu material as the real blur layer.
-        let visualEffect = NSVisualEffectView(frame: panel!.contentView!.bounds)
-        visualEffect.autoresizingMask = [.width, .height]
-        visualEffect.wantsLayer = true
-        visualEffect.layer?.cornerRadius = 22
-        visualEffect.layer?.masksToBounds = true
-        visualEffect.material = .popover
-        visualEffect.blendingMode = .behindWindow
-        visualEffect.state = .active
-        visualEffect.appearance = NSAppearance(named: .aqua)
-        panel?.contentView?.addSubview(visualEffect)
 
         // Content
         let config = WKWebViewConfiguration()
@@ -831,7 +1041,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         webView.layer?.backgroundColor = NSColor.clear.cgColor
         webView.setValue(false, forKey: "drawsBackground")
 
-        panel?.contentView?.addSubview(webView)
+        panel?.contentView = makeClippyGlass(content: webView)
         self.webView = webView
 
         let htmlFile = uiDir.appendingPathComponent("index.html")
@@ -840,6 +1050,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // ── Global Hotkey handler (for NSEvent fallback) ──
     private func handleHotkey(_ event: NSEvent) {
+        guard libraryHotKey == nil, carbonHotkeyRef == nil,
+              hotkeyEventTap == nil, !event.isARepeat else { return }
         let parsed = parseHotkeyCombo(hotkeyCombo)
         let flags = event.modifierFlags
         let shiftOk = (parsed.modifiers & UInt32(shiftKey)) == 0 || flags.contains(.shift)
@@ -1309,7 +1521,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func preferredPanelOrigin(anchor: NSPoint, panelSize: NSSize, avoidRect: NSRect?) -> NSPoint {
-        let offset: CGFloat = 12
+        let offset: CGFloat = 8
         let screen = screenContainingAppKitPoint(anchor) ?? NSScreen.main
         guard let visibleFrame = screen?.visibleFrame else {
             return anchor
@@ -1364,9 +1576,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func inferredCaretAvoidanceRect(anchor: NSPoint, panelSize: NSSize, visibleFrame: NSRect) -> NSRect {
         let width = min(max(panelSize.width + 160, 560), visibleFrame.width - 16)
-        let height: CGFloat = 132
+        let height: CGFloat = 32
         let x = clamp(anchor.x - width / 2, min: visibleFrame.minX + 8, max: visibleFrame.maxX - width - 8)
-        let y = clamp(anchor.y - 28, min: visibleFrame.minY + 8, max: visibleFrame.maxY - height - 8)
+        let y = clamp(anchor.y - 8, min: visibleFrame.minY + 8, max: visibleFrame.maxY - height - 8)
         return NSRect(x: x, y: y, width: width, height: height)
     }
 
@@ -1374,9 +1586,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let focused = focusedFrame.intersection(visibleFrame)
         guard !focused.isNull else { return inferredRect }
 
-        if focused.height < 96 || focused.width < 180 {
-            return focused.union(inferredRect).intersection(visibleFrame)
-        }
         return focused
     }
 
@@ -1399,7 +1608,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func doesNotIntersect(_ panelRect: NSRect, avoidRect: NSRect?) -> Bool {
-        guard let avoidRect = avoidRect?.insetBy(dx: -12, dy: -12) else {
+        guard let avoidRect = avoidRect?.insetBy(dx: -8, dy: -8) else {
             return true
         }
         return !panelRect.intersects(avoidRect)
@@ -1538,7 +1747,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @discardableResult
     private func handleTypingKeyboardNavigation(_ event: NSEvent) -> Bool {
-        guard typingKeyboardNavigationEnabled,
+        guard typingKeyboardNavigationEnabled, !webKeyboardComposing, !webKeyboardModal,
+              NSApp.modalWindow == nil, event.window === panel,
               panel?.isVisible == true else { return false }
 
         switch event.keyCode {
@@ -1562,7 +1772,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @discardableResult
     private func handleTypingKeyboardNavigation(_ event: CGEvent) -> Bool {
-        guard typingKeyboardNavigationEnabled,
+        guard typingKeyboardNavigationEnabled, !webKeyboardComposing, !webKeyboardModal,
+              NSApp.modalWindow == nil, panel?.isKeyWindow == true,
               panel?.isVisible == true else { return false }
 
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
@@ -1595,10 +1806,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 // ── Main ──
 @main
-struct ClippyApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-
-    var body: some Scene {
-        Settings { EmptyView() }
+struct ClippyApp {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) {
+            app.run()
+        }
     }
 }

@@ -74,9 +74,8 @@ func Load(dataDir string) *Config {
 	if current.HotkeyCombo == "" {
 		current.HotkeyCombo = "⌘⇧V"
 	}
-	// Migration: if ignored_apps is nil OR empty, populate with defaults.
-	// This ensures existing users who saved an empty list get the privacy baseline.
-	if len(current.IgnoredApps) == 0 {
+	// Missing/null settings get the privacy baseline; an explicit [] is a user choice.
+	if current.IgnoredApps == nil {
 		current.IgnoredApps = append([]string{}, DefaultIgnoredApps...)
 		save() // persist the migration
 	}

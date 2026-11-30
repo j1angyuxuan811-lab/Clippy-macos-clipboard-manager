@@ -1,0 +1,16 @@
+{
+  "fill": { "solid": "srgb:0.99,0.95,0.93,1" },
+  "groups": [{
+    "name": "Clippy artwork",
+    "layers": [{
+      "name": "Artwork",
+      "image-name": "Artwork.png",
+      "glass": false,
+      "position": { "scale": 1, "translation-in-points": [0, 0] }
+    }],
+    "shadow": { "kind": "neutral", "opacity": 0 },
+    "specular": false,
+    "translucency": { "enabled": false, "value": 0 }
+  }],
+  "supported-platforms": { "squares": "shared" }
+}

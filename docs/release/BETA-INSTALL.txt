@@ -1,0 +1,24 @@
+Clippy — Apple Silicon beta / Apple Silicon 测试版
+
+This beta is ad-hoc signed. It is NOT Developer ID signed or notarized by Apple.
+此测试版为 ad-hoc 签名，尚未完成 Developer ID 签名或 Apple 公证。
+
+1. Drag Clippy to Applications. / 将 Clippy 拖入 Applications。
+2. Open Clippy from Applications. / 从“应用程序”打开 Clippy。
+3. If macOS blocks this unnotarized beta, only if you trust its source, use
+   System Settings > Privacy & Security > Open Anyway.
+   如被系统拦截，请先确认下载来源可信，再在“系统设置 > 隐私与安全”中选择“仍要打开”。
+   Do not disable Gatekeeper globally. / 不需要全局关闭系统安全防护。
+4. For direct paste and caret-aware placement, enable Clippy under Accessibility.
+   直接粘贴和输入框定位需要在“隐私与安全 > 辅助功能”中允许 Clippy。
+
+No Go, Swift, Xcode or Homebrew is needed to run the app.
+运行安装包无需安装 Go、Swift、Xcode 或 Homebrew。
+
+Apple Silicon only. Tested locally on macOS 27.0.1; other versions remain unverified.
+仅适用于 Apple Silicon。目前在本机 macOS 27.0.1 验证，其他系统版本尚待测试。
+Native Liquid Glass requires macOS 26+. Older systems use fallback material.
+原生 Liquid Glass 需要 macOS 26+；更早系统使用回退材质。
+
+History is stored locally, not encrypted as a vault. No cloud sync is provided.
+历史保存在本机，不是加密保险库；当前没有云同步功能。

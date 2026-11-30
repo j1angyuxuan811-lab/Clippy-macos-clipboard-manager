@@ -94,17 +94,26 @@ func getFrontAppBundleID() string {
 
 func (m *Monitor) checkText() {
 	text := readClipboardText()
+	if err := m.saveText(text); err != nil {
+		log.Printf("Clipboard text persistence failed: %v", err)
+	}
+}
+
+func (m *Monitor) saveText(text string) error {
 	if text == "" || len(text) > 100_000 {
-		return
+		return nil
 	}
 
 	hash := hashStr(text)
 	if hash == m.lastTextHash {
-		return
+		return nil
+	}
+	if _, err := m.store.Create(text, "text", ""); err != nil {
+		return err
 	}
 	m.lastTextHash = hash
 	m.lastImageHash = "" // reset image hash when text changes
-	m.store.Create(text, "text", "")
+	return nil
 }
 
 func readClipboardText() string {
@@ -145,7 +154,11 @@ end try`).Output(); err == nil {
 func bestClipboardText(candidates []clipboardTextCandidate) string {
 	cleaned := make([]clipboardTextCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		text := strings.TrimSpace(candidate.Text)
+		text := candidate.Text
+		if candidate.Source != "pbpaste" {
+			// osascript adds one output newline; pbpaste already returns the original bytes.
+			text = strings.TrimSuffix(text, "\n")
+		}
 		if text == "" {
 			continue
 		}
@@ -249,11 +262,15 @@ close access f`, tmpFile)
 		_ = os.Remove(tmpFile)
 		return true
 	}
-	m.lastImageHash = hash
-	m.lastTextHash = "" // reset text hash when image changes
-
 	relPath := filepath.Join("data", "images", filepath.Base(tmpFile))
-	item, _ := m.store.CreateWithHash("[图片]", "image", relPath, hash)
+	item, err := m.store.CreateWithHash("[图片]", "image", relPath, hash)
+	if err != nil {
+		_ = os.Remove(tmpFile)
+		log.Printf("Clipboard image persistence failed: %v", err)
+		return true
+	}
+	m.lastImageHash = hash
+	m.lastTextHash = "" // reset text hash only after successful persistence
 	// If DB dedup found existing item with different path, delete the new file
 	if item != nil && item.ImagePath != relPath {
 		_ = os.Remove(tmpFile)

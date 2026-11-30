@@ -34,3 +34,9 @@ Thumbs.db
 *.log
 *.db-shm
 *.db-wal
+
+# Local release outputs
+dist/
+__pycache__/
+tests/ui-artifacts/
+**/api_token
