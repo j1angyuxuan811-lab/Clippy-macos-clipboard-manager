@@ -78,6 +78,16 @@ History and image files are stored in `~/Library/Application Support/Clippy/`. O
 
 Local storage is **not an encrypted vault**. Configure ignored apps and avoid retaining passwords or other sensitive content. Do not attach private clipboard contents when reporting issues. A missing original image file cannot be reconstructed from its history entry.
 
+## Version history
+
+| Date | Version / release update | Changes |
+| --- | --- | --- |
+| 2026-12-02 | 1.3.1 Beta · Intel installer added | Added the x86_64 DMG and its checksum file to the existing Release, with separate Apple Silicon / Intel download links and reported test environments. App version remains 1.3.1; the original arm64 package is unchanged. |
+| 2026-11-30 | 1.3.1 | Refined preview/snippet dialogs; fixed scroll jumps, settings form rebuilds and the empty Settings window. |
+| 2026-11-30 | 1.3.0 | Added native capture, recording status, backend recovery, undo deletion, source/type filters, snippets and local OCR timeout protection. |
+
+See [CHANGELOG](CHANGELOG.md) for details and [Releases](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases) for installers.
+
 ## Updates and development
 
 There is no in-app automatic updater. Download a newer release, quit Clippy and replace the app in Applications.

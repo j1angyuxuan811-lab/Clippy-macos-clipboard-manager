@@ -1,3 +1,9 @@
+# 1.3.1 Beta — Intel distribution update · 2026-12-02
+
+- Added the already-tested x86_64 DMG and a separate SHA256 checksum file to the existing v1.3.1-beta.1 Release.
+- Kept the original arm64 installer unchanged; app version remains 1.3.1.
+- Added dual-architecture download links, chip selection guidance and anonymized real-device compatibility reports.
+
 # 1.3.1 — 2026-11-30
 
 - Compact preview/snippet dialogs with explicit typography and internal preview scrolling.
