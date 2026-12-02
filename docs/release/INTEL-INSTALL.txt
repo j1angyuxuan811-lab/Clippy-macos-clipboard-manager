@@ -1,0 +1,23 @@
+Clippy — Experimental Intel beta / 实验性 Intel 测试版
+
+This DMG contains x86_64 frontend AND backend executables for Intel Macs.
+本安装包的前端和后端均为 x86_64，可用于 Intel Mac 测试；不是 arm64 包。
+Deployment target: macOS 13+. One Intel MacBook Pro (2019) / macOS 15.8.3 tester reported success on 2026-12-02.
+构建目标 macOS 13+；2026-12-02 已收到一台 Intel MacBook Pro（2019）/ macOS 15.8.3 的测试成功反馈；单项功能和其他环境仍需验证。
+
+1. Drag Clippy into Applications, then launch it from Applications.
+   把 Clippy 拖入“应用程序”，从“应用程序”启动。
+2. The beta is ad-hoc signed and NOT notarized by Apple. If blocked, confirm
+   the source and use System Settings > Privacy & Security > Open Anyway.
+   尚未通过 Apple 公证；如被拦截，确认来源后在“隐私与安全”中单独允许。
+   Do not disable Gatekeeper globally. 不要全局关闭 Gatekeeper。
+3. Enable Clippy under Accessibility for direct paste and input-aware placement.
+   在“隐私与安全 > 辅助功能”中允许 Clippy，以便直接粘贴和定位。
+4. Copy a synthetic test sentence in TextEdit, press Command+Shift+V, search it,
+   and press Enter to paste. Do not share personal clipboard history.
+   在文本编辑中用测试句验证复制、唤出、搜索和粘贴，不要上传私人历史。
+
+No Go, Xcode, Swift or Homebrew is required for installation.
+安装运行不需要 Go、Xcode、Swift 或 Homebrew。
+macOS 15 uses standard translucent material instead of macOS 26 Liquid Glass.
+macOS 15 使用普通半透明材质，不使用新版 Liquid Glass。

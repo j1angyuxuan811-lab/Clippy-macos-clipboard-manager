@@ -1,3 +1,11 @@
+## Compatibility update / 兼容性更新 · 2026-12-02
+
+Two external testers reported success with the separate Intel/x86_64 and Apple Silicon/arm64 DMGs. The reported environments are Intel MacBook Pro (2019) / macOS 15.8.3 and M2 MacBook Air (2023) / macOS 27.0.1, alongside the developer's M4 MacBook Air / macOS 27.0.1. Individual feature outcomes were not separately collected. [Evidence and package availability](../COMPATIBILITY.md).
+
+两位外部测试者已报告两个架构安装包测试成功。具体机型及证据边界见兼容性记录；这不是长期使用或所有功能均通过的结论。下方为原公开 arm64 beta.1 的历史发布说明，Intel 包仍单独分发。
+
+---
+
 # Clippy 1.3.1 Beta / 测试版
 
 Apple Silicon only. Ad-hoc signed; NOT Developer ID signed or Apple notarized.

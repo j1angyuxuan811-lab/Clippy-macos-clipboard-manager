@@ -8,7 +8,7 @@
 
 Clippy 是开源的 macOS 剪贴板管理工具。按下 **⌘⇧V**，在输入框附近找回之前复制的文字、图片或链接，再继续手头的工作。
 
-**[↓ 下载 Mac 测试版](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
+**[↓ 下载 M 系列测试版](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
 适用于 M 系列 Mac（Apple Silicon）｜尚未通过 Apple 公证
 
@@ -34,7 +34,7 @@ Clippy 是开源的 macOS 剪贴板管理工具。按下 **⌘⇧V**，在输入
 
 **测试版签名状态**：使用 ad-hoc 签名，尚未完成 Developer ID 签名或 Apple 公证。首次打开可能被系统拦截；确认来源可信后，按照[安装说明](docs/INSTALL.md)单独放行，不需要全局关闭 Gatekeeper。
 
-**兼容性**：适用于 M 系列 Mac（Apple Silicon），暂不支持 Intel Mac。原生 Liquid Glass 效果需要 macOS 26 或更新版本。目前在本机 macOS 27.0.1 验证，旧系统兼容性仍在测试中。测试版应用界面以中文为主，中英文 README 对应同一款应用。
+**兼容性**：分别提供 Apple Silicon 的 arm64 和 Intel 的 x86_64 测试包。两位外部测试者已反馈 Intel MacBook Pro／macOS 15.8.3、M2 MacBook Air／macOS 27.0.1 测试成功；开发者本机为 M4 MacBook Air／macOS 27.0.1。详见[实机兼容性与证据边界](docs/COMPATIBILITY.md)。上方公开 beta.1 下载仍为 arm64 包；已实机反馈成功的 Intel DMG 目前单独分发，见[Intel 安装与构建说明](docs/INTEL-BETA.md)。原生 Liquid Glass 需要 macOS 26+，macOS 15 使用回退材质。其他环境和单项功能仍需验证。测试版应用界面以中文为主。
 
 ## 开始使用
 

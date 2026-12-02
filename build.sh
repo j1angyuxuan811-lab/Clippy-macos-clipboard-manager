@@ -6,15 +6,31 @@ APP="$ROOT/.clippy-build/Clippy.app"
 GO_BIN="$ROOT/go-backend"
 BUNDLE_ID="com.iris.clippy"
 VERSION="1.3.1"
+ARCH="${CLIPPY_ARCH:-$(uname -m)}"
+case "$ARCH" in
+  arm64) GO_ARCH=arm64 ;;
+  x86_64) GO_ARCH=amd64; APP="$ROOT/.clippy-build/x86_64/Clippy.app" ;;
+  *) echo "Unsupported CLIPPY_ARCH: $ARCH" >&2; exit 1 ;;
+esac
+BACKEND="$GO_BIN/clippy-server"
+if [ "$ARCH" = x86_64 ]; then BACKEND="$ROOT/.clippy-build/x86_64/clippy-server"; fi
+mkdir -p "$(dirname "$BACKEND")"
+SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+SOURCE_DIRTY=false
+if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then SOURCE_DIRTY=true; fi
 
 echo "🔨 Building Go backend..."
 cd "$GO_BIN"
-CGO_ENABLED=1 go build -ldflags="-s -w" -o clippy-server ./main.go
+GOOS=darwin GOARCH="$GO_ARCH" CGO_ENABLED=1 CGO_CFLAGS="-arch $ARCH -mmacosx-version-min=13.0" CGO_LDFLAGS="-arch $ARCH -mmacosx-version-min=13.0" go build -ldflags="-s -w" -o "$BACKEND" ./main.go
 echo "✅ Go backend compiled"
 
 echo "🔨 Building Swift frontend..."
 cd "$ROOT/swift-frontend"
-swift build -c release 2>&1 | tail -3
+swift build -c release --triple "$ARCH-apple-macosx13.0" 2>&1 | tail -3
+SWIFT_BIN="$(swift build -c release --triple "$ARCH-apple-macosx13.0" --show-bin-path)/Clippy"
+if [ "$(lipo -archs "$SWIFT_BIN")" != "$ARCH" ]; then
+  echo "Swift output architecture does not match $ARCH." >&2; exit 1
+fi
 echo "✅ Swift frontend compiled"
 
 echo "📦 Assembling .app bundle..."
@@ -23,11 +39,11 @@ mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources"
 
 # Copy Swift binary
-cp -f "$ROOT/swift-frontend/.build/release/Clippy" "$APP/Contents/MacOS/Clippy"
+cp -f "$SWIFT_BIN" "$APP/Contents/MacOS/Clippy"
 chmod +x "$APP/Contents/MacOS/Clippy"
 # Copy Go backend binary
 mkdir -p "$APP/Contents/Resources/go-backend"
-cp "$GO_BIN/clippy-server" "$APP/Contents/Resources/go-backend/"
+cp "$BACKEND" "$APP/Contents/Resources/go-backend/"
 
 # Copy UI files
 cp -r "$ROOT/ui-prototype" "$APP/Contents/Resources/"
@@ -49,6 +65,12 @@ cat > "$APP/Contents/Info.plist" << EOF
 <dict>
     <key>CFBundleIdentifier</key>
     <string>${BUNDLE_ID}</string>
+    <key>ClippySourceCommit</key>
+    <string>${SOURCE_COMMIT}</string>
+    <key>ClippySourceDirty</key>
+    <string>${SOURCE_DIRTY}</string>
+    <key>ClippyBuildArchitecture</key>
+    <string>${ARCH}</string>
     <key>CFBundleName</key>
     <string>Clippy</string>
     <key>CFBundleDisplayName</key>

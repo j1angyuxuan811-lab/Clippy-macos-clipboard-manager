@@ -37,3 +37,6 @@ Thumbs.db
 
 # Local release outputs
 dist/
+__pycache__/
+tests/ui-artifacts/
+**/api_token
