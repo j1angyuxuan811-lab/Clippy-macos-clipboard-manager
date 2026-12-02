@@ -1,7 +1,7 @@
 # Install / 安装
 
-Choose arm64 for Apple Silicon and x86_64 for Intel, then drag Clippy into Applications. Public beta.1 Releases currently contain arm64 only; the real-device-tested Intel beta is distributed separately. See [compatibility](COMPATIBILITY.md) and [Intel instructions](INTEL-BETA.md).
-M 系列选择 arm64，Intel 选择 x86_64，然后将 Clippy 拖入 Applications。公开 beta.1 Release 目前只有 arm64；已收到实机成功反馈的 Intel 测试包仍单独分发，详见[兼容性记录](COMPATIBILITY.md)和[Intel 说明](INTEL-BETA.md)。
+Choose arm64 for Apple Silicon and x86_64 for Intel, then drag Clippy into Applications. Both DMGs are available in the public beta.1 Release. See [compatibility](COMPATIBILITY.md) and [Intel instructions](INTEL-BETA.md).
+M 系列选择 arm64，Intel 选择 x86_64，然后将 Clippy 拖入 Applications。公开 beta.1 Release 现已提供两个架构的 DMG，详见[兼容性记录](COMPATIBILITY.md)和[Intel 说明](INTEL-BETA.md)。
 
 This beta is ad-hoc signed, **not Developer ID signed or Apple notarized**. If blocked, verify the source, attempt to open once, then use System Settings → Privacy & Security → Open Anyway. Do not disable Gatekeeper globally. Organizational policies may prevent opening unnotarized software.
 

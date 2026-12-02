@@ -1,6 +1,6 @@
 # Intel beta
 
-The public beta.1 DMG is arm64-only and cannot run on an Intel Mac. Rosetta on Apple Silicon does not make ARM applications run on Intel.
+The public beta.1 Release now offers both arm64 and x86_64 DMGs. Intel Macs must use [Clippy-1.3.1-x86_64-beta.dmg](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-x86_64-beta.dmg). The arm64 package cannot run on Intel.
 
 An experimental x86_64 build can now be produced from a clean committed checkout:
 

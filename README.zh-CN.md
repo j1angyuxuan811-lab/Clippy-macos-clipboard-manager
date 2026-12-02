@@ -8,9 +8,9 @@
 
 Clippy 是开源的 macOS 剪贴板管理工具。按下 **⌘⇧V**，在输入框附近找回之前复制的文字、图片或链接，再继续手头的工作。
 
-**[↓ 下载 M 系列测试版](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
+**[↓ 下载 Apple Silicon 版](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg) · [↓ 下载 Intel 版](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-x86_64-beta.dmg)** · [安装说明](docs/INSTALL.md) · [反馈问题](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
-适用于 M 系列 Mac（Apple Silicon）｜尚未通过 Apple 公证
+支持 Apple Silicon 与 Intel Mac｜Beta 测试版｜尚未通过 Apple 公证
 
 ![使用合成记录录制的 Clippy 演示](screenshots/release-demo.gif)
 
@@ -28,13 +28,31 @@ Clippy 是开源的 macOS 剪贴板管理工具。按下 **⌘⇧V**，在输入
 
 ## 安装
 
-1. 从 [Releases](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases) 下载 `Clippy-1.3.1-arm64-beta.dmg`。
-2. 打开安装包，把 **Clippy** 拖入 **Applications**。
-3. 从“应用程序”启动，无需安装 Go、Swift、Xcode 或 Homebrew。
+根据你的 Mac 芯片选择对应安装包：
 
-**测试版签名状态**：使用 ad-hoc 签名，尚未完成 Developer ID 签名或 Apple 公证。首次打开可能被系统拦截；确认来源可信后，按照[安装说明](docs/INSTALL.md)单独放行，不需要全局关闭 Gatekeeper。
+| Mac 芯片 | 安装包 |
+| --- | --- |
+| Apple Silicon：M1、M2、M3、M4 等 M 系列 | [Clippy-1.3.1-arm64-beta.dmg](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg) |
+| Intel：Core i5、Core i7 等 Intel 处理器 | [Clippy-1.3.1-x86_64-beta.dmg](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-x86_64-beta.dmg) |
 
-**兼容性**：分别提供 Apple Silicon 的 arm64 和 Intel 的 x86_64 测试包。两位外部测试者已反馈 Intel MacBook Pro／macOS 15.8.3、M2 MacBook Air／macOS 27.0.1 测试成功；开发者本机为 M4 MacBook Air／macOS 27.0.1。详见[实机兼容性与证据边界](docs/COMPATIBILITY.md)。上方公开 beta.1 下载仍为 arm64 包；已实机反馈成功的 Intel DMG 目前单独分发，见[Intel 安装与构建说明](docs/INTEL-BETA.md)。原生 Liquid Glass 需要 macOS 26+，macOS 15 使用回退材质。其他环境和单项功能仍需验证。测试版应用界面以中文为主。
+不知道自己的芯片？点击 ** → 关于本机**，查看“芯片”或“处理器”。
+
+1. 下载对应的 DMG，打开后将 **Clippy** 拖入 **Applications（应用程序）**。
+2. 从“应用程序”启动，无需安装 Go、Swift、Xcode 或 Homebrew。
+3. 如首次打开被系统拦截，按[安装说明](docs/INSTALL.md)在“隐私与安全”中单独允许，不需要全局关闭 Gatekeeper。
+4. 如需直接粘贴和输入位置定位，在“辅助功能”中允许 Clippy。
+
+### 已收到成功反馈的环境
+
+| 机型 | 芯片 | macOS |
+| --- | --- | --- |
+| MacBook Pro 13 英寸，2019 | Intel Core i7 | 15.8.3 |
+| MacBook Air 15 英寸，2023 | Apple M2 | 27.0.1 |
+| MacBook Air 13 英寸，2025 | Apple M4 | 27.0.1 |
+
+前两台为外部测试者反馈，M4 为开发者使用环境。以上是已测试环境，不代表其他机型或所有功能均已完成验证。详见[实机兼容性记录](docs/COMPATIBILITY.md)。
+
+macOS 26 及以上使用原生 Liquid Glass，较早系统使用半透明回退材质。当前测试版使用 ad-hoc 签名，尚未完成 Developer ID 签名和 Apple 公证。
 
 ## 开始使用
 

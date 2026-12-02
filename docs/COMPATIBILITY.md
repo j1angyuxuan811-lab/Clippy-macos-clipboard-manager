@@ -26,7 +26,7 @@ Two external testers reported successful testing of the Intel and Apple Silicon 
 ## Obtain the correct package / 选择安装包
 
 - Apple Silicon (M series): `Clippy-1.3.1-arm64-beta.dmg`; public beta.1 is available in GitHub Releases.
-- Intel: `Clippy-1.3.1-x86_64-beta.dmg`; this separately distributed test package has received real-device success feedback. It is not yet attached to the public Releases page as of this update. Request it from the maintainer or follow [Intel build instructions](INTEL-BETA.md).
+- Intel: `Clippy-1.3.1-x86_64-beta.dmg`; this package has received real-device success feedback and is now available in the public beta.1 Release. See [Intel instructions](INTEL-BETA.md).
 - Do not use the arm64 DMG on Intel. Follow [installation instructions](INSTALL.md).
 
 Further feedback should use synthetic content and anonymous technical environments. Never attach serial numbers, device owner names or private clipboard history.

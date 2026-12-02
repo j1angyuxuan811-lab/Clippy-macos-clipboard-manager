@@ -1,30 +1,27 @@
-## Compatibility update / 兼容性更新 · 2026-12-02
+# Clippy 1.3.1 Beta — Apple Silicon & Intel
 
-Two external testers reported success with the separate Intel/x86_64 and Apple Silicon/arm64 DMGs. The reported environments are Intel MacBook Pro (2019) / macOS 15.8.3 and M2 MacBook Air (2023) / macOS 27.0.1, alongside the developer's M4 MacBook Air / macOS 27.0.1. Individual feature outcomes were not separately collected. [Evidence and package availability](../COMPATIBILITY.md).
+支持 Apple Silicon 与 Intel Mac。请按芯片选择对应 DMG：
 
-两位外部测试者已报告两个架构安装包测试成功。具体机型及证据边界见兼容性记录；这不是长期使用或所有功能均通过的结论。下方为原公开 arm64 beta.1 的历史发布说明，Intel 包仍单独分发。
+| Mac | Installer / 安装包 |
+| --- | --- |
+| Apple Silicon / M 系列 | `Clippy-1.3.1-arm64-beta.dmg` |
+| Intel / Core i5、i7 等 | `Clippy-1.3.1-x86_64-beta.dmg` |
 
----
+Open the DMG and drag Clippy into Applications. No developer tools are needed.
+打开 DMG，把 Clippy 拖入 Applications，无需 Go、Swift、Xcode 或 Homebrew。
 
-# Clippy 1.3.1 Beta / 测试版
+Both packages are ad-hoc signed and **not Apple notarized**. If blocked, confirm the source and follow installation guidance to allow this app individually. Do not disable Gatekeeper globally. Accessibility permission enables direct paste and input-aware positioning.
+两个包均为 ad-hoc 签名，**尚未通过 Apple 公证**。如被拦截，确认来源后在“隐私与安全”中单独允许；不要全局关闭 Gatekeeper。直接粘贴和输入位置定位需要辅助功能权限。
 
-Apple Silicon only. Ad-hoc signed; NOT Developer ID signed or Apple notarized.
-仅适用于 Apple Silicon。ad-hoc 签名，未完成 Developer ID 签名或 Apple 公证。
+## Reported environments / 已收到成功反馈的环境
 
-Download the DMG, open it and drag Clippy into Applications. Developer tools are not required.
-下载 DMG 后将 Clippy 拖入 Applications，无需安装开发工具。
+- Intel MacBook Pro 13-inch (2019), macOS 15.8.3 — external tester report.
+- M2 MacBook Air 15-inch (2023), macOS 27.0.1 — external tester report.
+- M4 MacBook Air 13-inch (2025), macOS 27.0.1 — developer environment.
 
-First launch may be blocked. If the source is trusted, use Privacy & Security → Open Anyway. Direct paste and caret placement require Accessibility permission.
-首次运行可能被拦截；确认来源可信后，在“隐私与安全”选择“仍要打开”。直接粘贴和输入框定位需要辅助功能权限。
+前两台为外部测试者反馈，M4 为开发者使用环境；这不代表所有机型或所有单项功能均已验证。macOS 26+ 使用原生 Liquid Glass，较早系统使用回退材质。
 
-- Native Liquid Glass material, light/dark appearance and floating actions.
-- Stable keyboard invocation and closer input-field placement.
-- History search, snippets, image previews and local OCR.
-- Lucide clipboard-list menu-bar icon with ISC notice.
-- Bilingual documentation and synthetic-data demonstration.
+[安装说明 / Installation](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/blob/main/docs/INSTALL.md) · [兼容性记录 / Compatibility](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/blob/main/docs/COMPATIBILITY.md)
 
-Native Liquid Glass requires macOS 26+. Local interactive validation was on macOS 27.0.1; older-system compatibility remains unverified. No Intel installer or automatic updater is provided.
-原生 Liquid Glass 需要 macOS 26+，本机交互验证系统为 macOS 27.0.1，旧系统兼容性尚待验证。暂不提供 Intel 安装包或自动更新。
-
-Use SHA256SUMS.txt to verify the installer. Clipboard history is local and is not an encrypted vault.
-可用 SHA256SUMS.txt 校验安装包；剪贴板历史保存在本机，并非加密保险库。
+The original arm64 package is unchanged. The tested Intel package was added on 2026-12-02. Verify arm64 with `SHA256SUMS.txt` and Intel with `SHA256SUMS-x86_64.txt`. Clipboard history stays local and is not an encrypted vault. No automatic updater is included.
+原 arm64 包保持不变，Intel 已测试原包于 2026-12-02 补充上传。两个校验文件分别对应两个安装包。历史保存在本机，并非加密保险库；暂无自动更新器。

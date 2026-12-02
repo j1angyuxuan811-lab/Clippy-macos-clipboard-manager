@@ -8,9 +8,9 @@ Your clipboard history, right beside your input.
 
 Clippy is an open-source clipboard manager for macOS. Press **⌘⇧V** to find previous text, images and links near your current input, then continue your work.
 
-**[↓ Download Apple Silicon Beta](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg)** · [Installation](docs/INSTALL.md) · [Report a problem](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
+**[↓ Download Apple Silicon](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg) · [↓ Download Intel](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-x86_64-beta.dmg)** · [Installation](docs/INSTALL.md) · [Report a problem](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/issues)
 
-For M-series Macs (Apple Silicon) · Not notarized by Apple
+For Apple Silicon and Intel Macs · Beta · Not notarized by Apple
 
 ![Clippy demo using synthetic clipboard records](screenshots/release-demo.gif)
 
@@ -28,13 +28,31 @@ Synthetic records and a simulated input target, rendered with the production UI.
 
 ## Install
 
-1. Download `Clippy-1.3.1-arm64-beta.dmg` from [Releases](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases).
-2. Open it and drag **Clippy** into **Applications**.
-3. Launch Clippy. No Go, Swift, Xcode or Homebrew installation is required.
+Choose the installer matching your Mac:
 
-**Beta signing status:** ad-hoc signed, without Developer ID signing or Apple notarization. macOS may block the first launch. If you trust the download, follow [the installation instructions](docs/INSTALL.md); do not disable Gatekeeper globally.
+| Mac processor | Installer |
+| --- | --- |
+| Apple Silicon: M1, M2, M3, M4 and other M-series chips | [Clippy-1.3.1-arm64-beta.dmg](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-arm64-beta.dmg) |
+| Intel: Core i5, Core i7 and other Intel processors | [Clippy-1.3.1-x86_64-beta.dmg](https://github.com/j1angyuxuan811-lab/Clippy-macos-clipboard-manager/releases/download/v1.3.1-beta.1/Clippy-1.3.1-x86_64-beta.dmg) |
 
-**Compatibility:** separate arm64 (Apple Silicon) and x86_64 (Intel) beta packages. Two external testers reported successful testing on an Intel MacBook Pro / macOS 15.8.3 and an M2 MacBook Air / macOS 27.0.1; the developer uses an M4 MacBook Air / macOS 27.0.1. See the [compatibility matrix and evidence limits](docs/COMPATIBILITY.md). The public beta.1 download above is arm64-only; the tested Intel DMG is currently distributed separately—see [Intel instructions](docs/INTEL-BETA.md). Native Liquid Glass requires macOS 26+; macOS 15 uses fallback material. Other environments and individual feature coverage remain unverified. The beta app interface is primarily Chinese.
+Not sure? Open ** → About This Mac** and check “Chip” or “Processor”.
+
+1. Download the matching DMG, open it and drag **Clippy** into **Applications**.
+2. Launch Clippy. No Go, Swift, Xcode or Homebrew is required.
+3. If macOS blocks the first launch, follow [installation instructions](docs/INSTALL.md) to allow this app individually. Do not disable Gatekeeper globally.
+4. Enable Accessibility for direct paste and input-aware positioning.
+
+### Environments with reported success
+
+| Mac | Processor | macOS |
+| --- | --- | --- |
+| MacBook Pro 13-inch, 2019 | Intel Core i7 | 15.8.3 |
+| MacBook Air 15-inch, 2023 | Apple M2 | 27.0.1 |
+| MacBook Air 13-inch, 2025 | Apple M4 | 27.0.1 |
+
+The first two are external tester reports; the M4 is the developer's environment. These reports do not establish support for every Mac or verify every feature. See [compatibility evidence](docs/COMPATIBILITY.md).
+
+Native Liquid Glass requires macOS 26+; earlier systems use translucent fallback material. The beta is ad-hoc signed, without Developer ID signing or Apple notarization. The app interface is primarily Chinese.
 
 ## Get started
 
